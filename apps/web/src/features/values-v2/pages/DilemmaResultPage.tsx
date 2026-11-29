@@ -1,4 +1,4 @@
-import { Compass, ListChecks, Map as MapIcon, Radar, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowRight, Compass, ListChecks, Map as MapIcon, Radar, RotateCcw, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { Badge } from "../../../shared/ui/Badge.js";
@@ -19,6 +19,7 @@ import type {
   UiAxisAnalyzer,
   UiAxisDisplayValue,
   UiDilemmaQuestion,
+  UiPolicyLinkRenderer,
   UiValueAxis,
 } from "../uiTypes.js";
 import { summarizeDilemmaAnswers } from "../useDilemmaAnswers.js";
@@ -35,7 +36,15 @@ type DilemmaResultPageProps = Readonly<{
   axes?: readonly UiValueAxis[];
   /** 回答から価値観6軸を分析する関数。既定は axisAnalysis.ts の analyzeValueAxes */
   analyzeAxes?: UiAxisAnalyzer;
+  /**
+   * 「この分野の政策を見る」リンクを作る関数。渡されたときだけ、地域課題ごとの回答の振り返りにリンクを出す。
+   * 渡さないと、リンクも説明の文も出さない（ルーターを使わない描画やプレビューのため）。
+   */
+  renderPolicyLink?: UiPolicyLinkRenderer | undefined;
 }>;
+
+/** 政策比較へのリンクの文言（6テーマすべて同じ。回答によって変えない） */
+const POLICY_LINK_LABEL = "この分野の政策を見る";
 
 /** 1つの質問がこの軸に与えた寄与の短い表示。スキップと未回答は「計算に入れていません」とし、0と書かない */
 function contributionLabelOf(answer: DilemmaAnswer | undefined, side: "A" | "B"): string {
@@ -111,6 +120,7 @@ export function DilemmaResultPage({
   onRestart,
   axes = UI_VALUE_AXES,
   analyzeAxes = analyzeValueAxes,
+  renderPolicyLink,
 }: DilemmaResultPageProps) {
   const headingRef = useHeadingFocus<HTMLHeadingElement>("dilemma-result", true);
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
@@ -256,6 +266,11 @@ export function DilemmaResultPage({
         <p className="mb-4 text-sm leading-6 text-ink-soft">
           地域課題ごとに、2つの考え方のどちらをどのくらい重視したかを示します（地域課題マップ）。テーマの回答は合計していません。帯の位置は順位や点数ではありません。
         </p>
+        {renderPolicyLink === undefined ? null : (
+          <p className="mb-4 text-sm leading-6 text-ink-soft" data-policy-links-note="true">
+            気になる分野があれば、「{POLICY_LINK_LABEL}」から、その分野の政策比較を見られます。6つの分野を、回答に関係なく同じ順番・同じ形で並べています。回答によって並べ替えたり、候補者を選んだりはしません。政策比較のデータは架空です。
+          </p>
+        )}
         <ol className="grid gap-3 lg:grid-cols-2" role="list">
           {questions.map((question, index) => {
             const answer = answers[question.questionId];
@@ -305,6 +320,21 @@ export function DilemmaResultPage({
                   この質問に答え直す
                   <span className="sr-only">（{question.themeLabel}）</span>
                 </button>
+                {renderPolicyLink === undefined ? null : (
+                  <div className="mt-2">
+                    {renderPolicyLink({
+                      themeId: question.themeId,
+                      className: SECONDARY_BUTTON_CLASS,
+                      children: (
+                        <>
+                          {POLICY_LINK_LABEL}
+                          <span className="sr-only">（{question.themeLabel}）</span>
+                          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                        </>
+                      ),
+                    })}
+                  </div>
+                )}
               </li>
             );
           })}
