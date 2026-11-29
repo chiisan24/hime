@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { Level, ThemeId, TradeoffCode } from "../values/contractTypes.js";
 
 /*
@@ -160,3 +162,20 @@ export type UiAxisTrace = Readonly<{
   axis: UiValueAxis;
   links: readonly UiAxisTraceLink[];
 }>;
+
+/**
+ * 結果画面の「この分野の政策を見る」リンクを作る関数が受け取るもの。
+ * v2 の画面は React Router を知らない（リンクの行き先も知らない）。リンクそのものは、ルートを組み立てる側
+ * （app/visitor/routes.tsx、app/analyst/routes.tsx）が、この関数で作って渡す。
+ * 関数を渡さないときは、結果画面にリンクを出さない（開発用プレビューと、ルーターなしのテストはこの状態）。
+ */
+export type UiPolicyLinkRenderArgs = Readonly<{
+  /** 診断のテーマ。行き先（/comparison?theme=…）の値に使う */
+  themeId: ThemeId;
+  /** 画面の見た目（既存のボタンと同じクラス）。リンクにそのまま付ける */
+  className: string;
+  /** リンクの中身（文言と矢印と、読み上げ用の分野名） */
+  children: ReactNode;
+}>;
+
+export type UiPolicyLinkRenderer = (args: UiPolicyLinkRenderArgs) => ReactNode;

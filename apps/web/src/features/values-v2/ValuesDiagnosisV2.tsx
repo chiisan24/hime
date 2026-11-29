@@ -6,7 +6,7 @@ import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
 import { DilemmaQuestionPage } from "./pages/DilemmaQuestionPage.js";
 import { DilemmaResultPage } from "./pages/DilemmaResultPage.js";
 import { DilemmaStartPage } from "./pages/DilemmaStartPage.js";
-import type { UiAxisAnalyzer, UiDilemmaQuestion, UiValueAxis } from "./uiTypes.js";
+import type { UiAxisAnalyzer, UiDilemmaQuestion, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
 import { useDilemmaAnswers } from "./useDilemmaAnswers.js";
 
 /*
@@ -29,6 +29,11 @@ type ValuesDiagnosisV2Props = Readonly<{
   axes?: readonly UiValueAxis[];
   /** 回答から価値観6軸を分析する関数。既定は analyzeValueAxes */
   analyzeAxes?: UiAxisAnalyzer;
+  /**
+   * 結果画面の「この分野の政策を見る」リンクを作る関数。ルートを組み立てる側（app/visitor・app/analyst の routes.tsx）が渡す。
+   * 渡さないと、結果画面にリンクを出さない（この部品は React Router を使わない）。
+   */
+  renderPolicyLink?: UiPolicyLinkRenderer | undefined;
 }>;
 
 /** デモ用の架空データの常時表示（v1 と同じ見た目。768px以上は共通ナビの下に固定） */
@@ -62,6 +67,7 @@ export function ValuesDiagnosisV2({
   questions = DEMO_DILEMMAS,
   axes = UI_VALUE_AXES,
   analyzeAxes = analyzeValueAxes,
+  renderPolicyLink,
 }: ValuesDiagnosisV2Props) {
   const { answers, answer, skip, reset } = useDilemmaAnswers();
   const [step, setStep] = useState<Step>({ kind: "start" });
@@ -123,6 +129,7 @@ export function ValuesDiagnosisV2({
           goTo({ kind: "question", index: 0 });
         }}
         questions={questions}
+        renderPolicyLink={renderPolicyLink}
       />
     );
   }
