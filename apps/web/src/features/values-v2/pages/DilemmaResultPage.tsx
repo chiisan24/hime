@@ -13,6 +13,8 @@ import { IssuePosition } from "../components/IssuePosition.js";
 import { ProvisionalAxesNotice } from "../components/ProvisionalAxesNotice.js";
 import { describeAxisValue, ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { DILEMMA_PROMPT, DILEMMA_SCALE, UI_VALUE_AXES } from "../demoDilemmas.js";
+import { QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
+import type { UiQuestionSetStatus } from "../questionSets.js";
 import type {
   DilemmaAnswer,
   DilemmaAnswers,
@@ -27,7 +29,8 @@ import { summarizeDilemmaAnswers } from "../useDilemmaAnswers.js";
 type DilemmaResultPageProps = Readonly<{
   questions: readonly UiDilemmaQuestion[];
   answers: DilemmaAnswers;
-  isDemo: boolean;
+  /** 質問セットの状態（架空のデモ、未承認の下書き、承認済み）。見出しの横の札をこれで決める */
+  setStatus: UiQuestionSetStatus;
   /** 指定した問い（0始まり）に戻って答え直す。回答は残す */
   onEdit: (index: number) => void;
   /** 回答を消して、1問目からやり直す */
@@ -39,11 +42,12 @@ type DilemmaResultPageProps = Readonly<{
   /**
    * 「この分野の政策を見る」リンクを作る関数。渡されたときだけ、地域課題ごとの回答の振り返りにリンクを出す。
    * 渡さないと、リンクも説明の文も出さない（ルーターを使わない描画やプレビューのため）。
+   * リンクは分野（テーマ）ごとに1つで、その分野の最初の質問にだけ出す（同じ分野の質問が2問あっても重ねない）。
    */
   renderPolicyLink?: UiPolicyLinkRenderer | undefined;
 }>;
 
-/** 政策比較へのリンクの文言（6テーマすべて同じ。回答によって変えない） */
+/** 政策比較へのリンクの文言（どの分野も同じ。回答によって変えない） */
 const POLICY_LINK_LABEL = "この分野の政策を見る";
 
 /** 1つの質問がこの軸に与えた寄与の短い表示。スキップと未回答は「計算に入れていません」とし、0と書かない */
@@ -115,7 +119,7 @@ function answerLabelOf(answer: DilemmaAnswer | undefined): string {
 export function DilemmaResultPage({
   questions,
   answers,
-  isDemo,
+  setStatus,
   onEdit,
   onRestart,
   axes = UI_VALUE_AXES,
@@ -128,6 +132,11 @@ export function DilemmaResultPage({
   const analysis = analyzeAxes({ questions, axes, answers });
   const allZeroLead = analysis.status === "ANALYZED" ? allZeroLeadOf(axes, analysis.values) : null;
   const traces = traceAxisAnswers(questions, axes, answers);
+  const badge = QUESTION_SET_LABELS[setStatus].badge;
+  const themes = themesOf(questions);
+  /** 政策比較へのリンクを出す質問の位置（分野ごとに、その分野の最初の質問） */
+  const policyLinkIndexes = new Set(themes.map((theme) => theme.firstIndex));
+  const hasRepeatedThemes = themes.length < questions.length;
   const axisLabels = new Map(axes.map((axis) => [axis.axisId, axis.label]));
 
   const statusParts = [
@@ -147,7 +156,7 @@ export function DilemmaResultPage({
           >
             あなたの地域課題マップ
           </h1>
-          {isDemo ? <Badge>デモ版</Badge> : null}
+          {badge === null ? null : <Badge>{badge}</Badge>}
         </div>
         <NoticeBar>
           この結果は、自己理解のための参考です。投票先の推奨ではありません。性格や政治思想を判定するものでもありません。
@@ -194,7 +203,7 @@ export function DilemmaResultPage({
               <div className="mb-4" data-radar-all-zero="true">
                 <NoticeBar>
                   {allZeroLead}
-                  これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が1問ずつになるため、打ち消し合って0になります。どちらを選んだかは、下の「地域課題ごとの回答の振り返り」で確かめられます。
+                  これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が1問ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
                 </NoticeBar>
               </div>
             )}
@@ -268,7 +277,9 @@ export function DilemmaResultPage({
         </p>
         {renderPolicyLink === undefined ? null : (
           <p className="mb-4 text-sm leading-6 text-ink-soft" data-policy-links-note="true">
-            気になる分野があれば、「{POLICY_LINK_LABEL}」から、その分野の政策比較を見られます。6つの分野を、回答に関係なく同じ順番・同じ形で並べています。回答によって並べ替えたり、候補者を選んだりはしません。政策比較のデータは架空です。
+            気になる分野があれば、「{POLICY_LINK_LABEL}」から、その分野の政策比較を見られます。{themes.length}つの分野を、回答に関係なく同じ順番・同じ形で並べています。
+            {hasRepeatedThemes ? "同じ分野の質問が2問以上あるときは、その分野の最初の質問にだけリンクを出します。" : null}
+            回答によって並べ替えたり、候補者を選んだりはしません。政策比較のデータは架空です。
           </p>
         )}
         <ol className="grid gap-3 lg:grid-cols-2" role="list">
@@ -318,9 +329,11 @@ export function DilemmaResultPage({
                 >
                   <Undo2 aria-hidden="true" className="size-4 shrink-0" />
                   この質問に答え直す
-                  <span className="sr-only">（{question.themeLabel}）</span>
+                  <span className="sr-only">
+                    （{index + 1}問目・{question.themeLabel}）
+                  </span>
                 </button>
-                {renderPolicyLink === undefined ? null : (
+                {renderPolicyLink === undefined || !policyLinkIndexes.has(index) ? null : (
                   <div className="mt-2">
                     {renderPolicyLink({
                       themeId: question.themeId,

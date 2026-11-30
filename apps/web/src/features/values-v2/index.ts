@@ -1,9 +1,9 @@
 /*
- * 地域課題ジレンマ診断（v2）の入口。
- * /values/v2 に、v1 とは別のルートとして登録している（一次審査で六角形の価値観レーダーを見せるためのデモ。
- * 架空の質問で、中立性の点検前）。/values は v1 のまま。ルートは ValuesDiagnosisV2.tsx を直接読み込む。
- * /values を v2 に置き換えるかどうかと、その時期と方法は、承認が記録されてから決める
- * （records/values-v2-axis-analysis.md の8〜10）。
+ * 地域価値観診断（v2）の入口。
+ * 2026-11-30 に、価値観診断を v2 を基盤に1つへ統合した。/values が正式な入口で、/values/v2 は同じ画面の互換ルート
+ * （regional-values-map の records/values-diagnosis-integration.md）。ルートは ValuesDiagnosisV2.tsx を直接読み込む。
+ * 公開の画面の質問は questionSets.ts の PUBLIC_QUESTION_SET（A5〜A7 の承認までは架空の DEMO）。
+ * 未承認の下書き（drafts/）は、ここから公開しない。
  */
 export { ValuesDiagnosisV2 } from "./ValuesDiagnosisV2.js";
 export { ValueAxisRadar } from "./components/ValueAxisRadar.js";
@@ -14,4 +14,14 @@ export {
   traceAxisAnswers,
   validateAxisAnalysisInput,
 } from "./axisAnalysis.js";
+export {
+  DEMO_QUESTION_SET,
+  PUBLIC_QUESTION_SET,
+  publicationIssuesOf,
+  publicQuestionSetOf,
+  QUESTION_SET_LABELS,
+  REQUIRED_APPROVAL_GATES,
+  themesOf,
+} from "./questionSets.js";
+export type * from "./questionSets.js";
 export type * from "./uiTypes.js";

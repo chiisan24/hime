@@ -13,9 +13,11 @@ import { AppRoutes as VisitorAppRoutes } from "./visitor/routes.js";
 
 /*
  * 価値観診断（/values）を既存アプリに追加したときの動作（regional-values-map tasks.md 14 の案Bの承認記録）。
+ * 2026-11-30 に、/values は v2 を基盤に統合した地域価値観診断になった（records/values-diagnosis-integration.md）。
+ * v1 の画面（価値観マップ）はルートから外し、v1 の画面のテストは features/values に残している。
  * - /values では2022年選挙専用の表示（過去選挙表示・データ種別・フッター）を出さない。
  * - ローカル限定表示、共通ナビ（5項目）、戻る操作は保つ。
- * - ホームの入口カードから診断を始め、6問に答えて、デモ用の固定結果を表示できる。
+ * - ホームの入口カードから診断を始め、6問に答えて、回答から計算した結果を表示できる。
  */
 
 const LOCAL_ONLY_TEXT = "デモ版・コンテスト審査用の試作アプリです";
@@ -23,6 +25,7 @@ const PAST_ELECTION_TEXT =
   "2022年に終了した過去選挙です。現在または将来の投票所判断には使えません";
 const FOOTER_NOT_READY_TEXT = "政策解析準備状態: NOT_READY";
 const VISITOR_NAV_HREFS = ["/", "/schedule", "/candidates", "/comparison", "/venue"];
+const DIAGNOSIS_HEADING = "地域価値観診断";
 
 beforeAll(() => {
   // jsdom は window.scrollTo と <dialog> の showModal / close を実装していないため、最小限の代わりを置く
@@ -80,11 +83,13 @@ describe("価値観診断のルート（/values）", () => {
   it.each([
     { mode: "visitor", Routes: VisitorAppRoutes },
     { mode: "analyst", Routes: AnalystAppRoutes },
-  ])("$mode モードで /values に診断の開始画面を出し、選挙専用の表示を出さない", ({ Routes }) => {
+  ])("$mode モードで /values に地域価値観診断の開始画面を出し、選挙専用の表示を出さない", ({ Routes }) => {
     renderWithRouter(<Routes />, { initialEntries: ["/values"] });
 
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
+    // v1 の画面（価値観マップ）はルートから外した
+    expect(screen.queryByRole("heading", { level: 1, name: "価値観マップ" })).not.toBeInTheDocument();
     expectElectionIndependentShell();
     // 共通ナビは既存の項目のまま（/values の項目は足さない）
     expect(navigationHrefs().slice(0, 5)).toEqual(VISITOR_NAV_HREFS);
@@ -95,7 +100,7 @@ describe("価値観診断のルート（/values）", () => {
     "%s も React Router と同じ規則で同じ画面として扱う",
     (path) => {
       renderWithRouter(<VisitorAppRoutes />, { initialEntries: [path] });
-      expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
       expectElectionIndependentShell();
     },
   );
@@ -121,8 +126,8 @@ describe("ホーム画面の価値観診断の入口", () => {
   it("主要機能のメニューより前に入口カードを置き、既存のメニューを残す", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
-    const card = screen.getByRole("region", { name: "価値観診断をはじめる" });
-    expect(card).toHaveTextContent("愛媛の地域課題について答えて、自分が大切にしていることを整理しよう。");
+    const card = screen.getByRole("region", { name: "地域価値観診断をはじめる" });
+    expect(card).toHaveTextContent("愛媛の地域課題について、両立が難しい2つの考え方を比べて答え");
     expect(within(card).getByRole("link", { name: "診断をはじめる" })).toHaveAttribute("href", "/values");
 
     const menu = screen.getByRole("region", { name: "会場閲覧のP0画面" });
@@ -139,29 +144,34 @@ describe("ホーム画面の価値観診断の入口", () => {
     expect(navigationHrefs()).toEqual(VISITOR_NAV_HREFS);
   });
 
-  it("入口カードから診断を始め、6問に答えるとデモ用の固定結果を表示する", () => {
+  it("入口カードから診断を始め、6問に答えると、回答から計算した結果を表示する（スキップと「同程度」を含む）", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
     fireEvent.click(screen.getByRole("link", { name: "診断をはじめる" }));
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
     expectElectionIndependentShell();
 
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
-    const answers = ["とても大切", "どちらかといえばB", "わからない", "Aに近い", "大切", "回答しない"];
-    answers.forEach((label, index) => {
+    const plan = ["Aを強く重視", "Bをやや重視", "skip", "同程度", "Aをやや重視", "Bを強く重視"];
+    plan.forEach((step, index) => {
       expect(screen.getByText(/6問中/u)).toHaveTextContent(`6問中 ${index + 1}問目`);
-      fireEvent.click(screen.getByRole("radio", { name: label }));
-      fireEvent.click(nextButton());
+      if (step === "skip") {
+        fireEvent.click(screen.getByRole("button", { name: "スキップ" }));
+      } else {
+        fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${step}：`, "u") }));
+        fireEvent.click(nextButton());
+      }
     });
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" }),
+      screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/デモ用の固定結果です。あなたの回答から計算したものではありません/u),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "大切さ" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "優先条件" })).toBeInTheDocument();
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中5問に回答しました（スキップ 1問）");
+    expect(screen.getByRole("region", { name: "価値観レーダー" }).querySelector("figure")).toHaveAttribute(
+      "data-radar-mode",
+      "analysis",
+    );
+    expect(screen.getByRole("region", { name: "地域課題ごとの回答の振り返り" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/一致率|ランキング|[0-9０-９]+位/u);
     expectElectionIndependentShell();
 

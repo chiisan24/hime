@@ -15,8 +15,9 @@ export const VISITOR_ROUTE_CONTRACTS = [
   },
   { path: "/comparison", heading: "政策比較", kind: "PUBLIC" },
   { path: "/venue", heading: "会場閲覧", kind: "PUBLIC" },
-  { path: "/values", heading: "価値観マップ", kind: "PUBLIC" },
-  // 地域課題ジレンマ診断（v2）のデモ。/values（v1）とは別のルート
-  { path: "/values/v2", heading: "地域課題ジレンマ診断", kind: "PUBLIC" },
+  // 地域価値観診断（v2 を基盤に統合。records/values-diagnosis-integration.md）。/values が正式な入口
+  { path: "/values", heading: "地域価値観診断", kind: "PUBLIC" },
+  // /values の互換ルート（同じ画面）
+  { path: "/values/v2", heading: "地域価値観診断", kind: "PUBLIC" },
   { path: "*", heading: "ページが見つかりません", kind: "WILDCARD" },
 ] as const satisfies readonly VisitorRouteContract[];

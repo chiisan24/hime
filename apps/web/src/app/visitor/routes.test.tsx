@@ -67,9 +67,9 @@ describe("Visitor route contract matrix", () => {
       },
       { path: "/comparison", heading: "政策比較", kind: "PUBLIC" },
       { path: "/venue", heading: "会場閲覧", kind: "PUBLIC" },
-      { path: "/values", heading: "価値観マップ", kind: "PUBLIC" },
-      // 地域課題ジレンマ診断（v2）のデモ。/values（v1）とは別のルート
-      { path: "/values/v2", heading: "地域課題ジレンマ診断", kind: "PUBLIC" },
+      // 地域価値観診断（v2 を基盤に統合）。/values が正式な入口、/values/v2 は同じ画面の互換ルート
+      { path: "/values", heading: "地域価値観診断", kind: "PUBLIC" },
+      { path: "/values/v2", heading: "地域価値観診断", kind: "PUBLIC" },
       { path: "*", heading: "ページが見つかりません", kind: "WILDCARD" },
     ]);
 

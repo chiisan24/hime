@@ -22,7 +22,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../data/electionDataSource.js", () => ({ ELECTION_DATA_SOURCE: "PAST_REAL" }));
 
 import { renderWithRouter } from "../../../../../tests/harness/react-renderer.js";
-import { ValuesDiagnosis } from "../../features/values/ValuesDiagnosis.js";
 import { ValuesDiagnosisV2 } from "../../features/values-v2/ValuesDiagnosisV2.js";
 import { AppShell } from "../../shared/ui/AppShell.js";
 import {
@@ -85,9 +84,9 @@ const PAGE_BY_CONTRACT_PATH = {
   "/candidates/:candidateId": CandidateDetailPage,
   "/comparison": ComparisonPage,
   "/venue": VenuePage,
-  // 価値観診断（regional-values-map tasks.md 14 の案Bの承認記録）
-  "/values": ValuesDiagnosis,
-  // 地域課題ジレンマ診断（v2）のデモ。/values（v1）とは別のルート
+  // 地域価値観診断（v2 を基盤に統合。regional-values-map tasks.md 14 の案Bの承認記録の /values）
+  "/values": ValuesDiagnosisV2,
+  // /values の互換ルート（同じ画面）
   "/values/v2": ValuesDiagnosisV2,
   "/analyst/readiness": analystPages.AnalystReadinessPage,
   "/analyst/sources": analystPages.AnalystSourcesPage,

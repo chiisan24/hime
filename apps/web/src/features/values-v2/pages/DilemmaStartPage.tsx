@@ -11,16 +11,20 @@ import { THEME_ICONS } from "../../values/themeIcons.js";
 import { useHeadingFocus } from "../../values/useHeadingFocus.js";
 import { estimateMinutes } from "../../values/useValuesAnswers.js";
 import { ProvisionalAxesNotice } from "../components/ProvisionalAxesNotice.js";
+import { QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
+import type { UiQuestionSetStatus } from "../questionSets.js";
 import type { UiDilemmaQuestion } from "../uiTypes.js";
 
 type DilemmaStartPageProps = Readonly<{
   questions: readonly UiDilemmaQuestion[];
-  isDemo: boolean;
+  /** 質問セットの状態（架空のデモ、未承認の下書き、承認済み）。札と注意書きの文をこれで決める */
+  setStatus: UiQuestionSetStatus;
   focusHeading: boolean;
   onStart: () => void;
 }>;
 
 const LEARN_ITEMS = [
+  "6つの考え方を比べたときの傾き（六角形の価値観レーダー。比べた相手に対する選び方で、順位や点数ではありません）",
   "地域課題ごとに、2つの考え方のどちらをどのくらい重視したか",
   "回答した問いと、スキップした問いの数",
 ] as const;
@@ -31,12 +35,17 @@ const NOT_LEARN_ITEMS = [
   "あなたの政治思想や性格の判定",
 ] as const;
 
-/** v2 の診断開始画面。問数・所要時間はデータの問数から出す */
-export function DilemmaStartPage({ questions, isDemo, focusHeading, onStart }: DilemmaStartPageProps) {
+/**
+ * 地域価値観診断（v2）の開始画面。問数・所要時間・扱うテーマは、渡された質問から出す
+ * （同じテーマの質問が2問あっても、テーマ名は1回だけ出す。質問にないテーマの名前は出さない）
+ */
+export function DilemmaStartPage({ questions, setStatus, focusHeading, onStart }: DilemmaStartPageProps) {
   const headingRef = useHeadingFocus<HTMLHeadingElement>("dilemma-start", focusHeading);
   const headingId = useId();
   const total = questions.length;
   const minutes = estimateMinutes(total);
+  const themes = themesOf(questions);
+  const labels = QUESTION_SET_LABELS[setStatus];
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-6">
@@ -51,15 +60,15 @@ export function DilemmaStartPage({ questions, isDemo, focusHeading, onStart }: D
             ref={headingRef}
             tabIndex={-1}
           >
-            地域課題ジレンマ診断
+            地域価値観診断
           </h1>
-          {isDemo ? <Badge>デモ版</Badge> : null}
+          {labels.badge === null ? null : <Badge>{labels.badge}</Badge>}
         </div>
         <p className="mt-3 text-base font-bold leading-7 text-ink sm:text-lg">
           地域の課題で、あなたはどちらを重視する？
         </p>
-        <p className="mt-2 text-sm leading-6 text-ink-soft">
-          交通や子育て、防災などの地域課題について、両立が難しい2つの考え方を比べて答えます。答え終わると、テーマごとに自分がどちらに寄ったかを、地域課題マップで振り返れます。
+        <p className="mt-2 text-sm leading-6 text-ink-soft" data-start-lead="true">
+          {themes.length}つの地域課題（{themes.map((theme) => theme.themeLabel).join("、")}）について、両立が難しい2つの考え方を比べて答えます。答え終わると、6つの考え方を比べたときの傾きを六角形の価値観レーダーで、地域課題ごとにどちらに寄ったかを地域課題マップで振り返れます。
         </p>
         <ul className="mt-4 flex flex-wrap gap-2" role="list">
           <li className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary-light px-3 text-sm font-bold text-primary-dark">
@@ -79,12 +88,11 @@ export function DilemmaStartPage({ questions, isDemo, focusHeading, onStart }: D
       </section>
 
       <div className="grid gap-4">
-        {isDemo ? (
+        {labels.notice === null ? null : (
           <NoticeBar>
-            <Badge>架空データ</Badge>{" "}
-            質問は、画面を確かめるための架空のデモ用の質問です。状況は「ある町」の架空の話で、愛媛県の実際の状況を述べるものではありません。
+            {labels.noticeTag === null ? null : <Badge>{labels.noticeTag}</Badge>} {labels.notice}
           </NoticeBar>
-        ) : null}
+        )}
         <ProvisionalAxesNotice />
 
         <SectionCard icon={ListChecks} title="答え方">
@@ -96,15 +104,19 @@ export function DilemmaStartPage({ questions, isDemo, focusHeading, onStart }: D
                 label: "扱うテーマ",
                 value: (
                   <ul className="flex flex-wrap gap-2" role="list">
-                    {questions.map((question) => {
-                      const Icon = THEME_ICONS[question.themeId];
+                    {themes.map((theme) => {
+                      const Icon = THEME_ICONS[theme.themeId];
                       return (
                         <li
                           className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-sm font-bold text-ink"
-                          key={question.questionId}
+                          data-start-theme={theme.themeId}
+                          key={theme.themeId}
                         >
                           <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
-                          {question.themeLabel}
+                          {theme.themeLabel}
+                          {theme.count > 1 ? (
+                            <span className="font-normal text-ink-soft">（{theme.count}問）</span>
+                          ) : null}
                         </li>
                       );
                     })}

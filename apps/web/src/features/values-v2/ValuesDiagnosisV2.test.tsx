@@ -4,11 +4,12 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import "../../../../../tests/harness/react-renderer.js";
 import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
+import { DEMO_QUESTION_SET } from "./questionSets.js";
 import type { DilemmaAnswers, UiAxisAnalyzer, UiAxisDisplayValue, UiPolicyLinkRenderer } from "./uiTypes.js";
 import { ValuesDiagnosisV2 } from "./ValuesDiagnosisV2.js";
 
 /*
- * 地域課題ジレンマ診断（v2）の主な操作の確認。
+ * 地域価値観診断（v2）の主な操作の確認。質問は既定の公開の質問セット（A5〜A7 の承認までは架空の DEMO）。
  */
 
 beforeAll(() => {
@@ -76,12 +77,27 @@ function mapItem(questionId: string): HTMLElement {
   return item;
 }
 
-describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
+describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   it("開始画面に問数とデモ用の架空データの表示を出す", () => {
     render(<ValuesDiagnosisV2 />);
-    expect(heading()).toHaveTextContent("地域課題ジレンマ診断");
+    expect(heading()).toHaveTextContent("地域価値観診断");
     expect(screen.getByText("6問・約2分")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("デモ用の架空データです");
+  });
+
+  // 以前の「この診断でわかること」には、結果画面の主な図である価値観レーダーが入っていなかった
+  it("開始画面の「この診断でわかること」に、価値観レーダーと地域課題マップの両方を出し、順位や点数ではないと示す", () => {
+    render(<ValuesDiagnosisV2 />);
+    const learn = screen.getByRole("region", { name: "この診断でわかること" });
+    const items = within(learn).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "6つの考え方を比べたときの傾き（六角形の価値観レーダー。比べた相手に対する選び方で、順位や点数ではありません）",
+      "地域課題ごとに、2つの考え方のどちらをどのくらい重視したか",
+      "回答した問いと、スキップした問いの数",
+    ]);
+    expect(screen.getByText(/六角形の価値観レーダーで、地域課題ごとにどちらに寄ったかを地域課題マップで振り返れます/u)).toBeInTheDocument();
+    const notLearn = screen.getByRole("region", { name: "この診断でわからないこと" });
+    expect(notLearn).toHaveTextContent("投票先の提案や、候補者・政党との一致");
   });
 
   it("開始画面に、質問と6つの考え方が暫定で、中立性の点検前であることを出す", () => {
@@ -116,6 +132,8 @@ describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
       "価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。",
     );
     expect(allZero).toHaveTextContent("打ち消し合って0になります。");
+    // 「同程度」を選んでも同じ0になるため、0だけからは選び方が分からないことも示す
+    expect(allZero).toHaveTextContent("「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。");
     // 注記は図より前に置き、図は分析結果として描く（6軸とも点を置く）
     expect(allZero.compareDocumentPosition(figure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(figure).toHaveAttribute("data-radar-mode", "analysis");
@@ -285,6 +303,80 @@ describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
     }
     expect(mapItem(economy.questionId)).toHaveAttribute("data-position", "3");
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中6問に回答しました");
+  });
+
+  /*
+   * 以前は、結果画面から答え直すと、その質問より後の質問を「次の質問へ」で通り直さないと結果に戻れなかった
+   * （上のテストの流れ。今も使える）。答え直しのときだけ「結果に戻る」を出し、残りの質問を通らずに、
+   * 今の回答で計算し直した結果へ戻れるようにした。
+   */
+  it("結果画面から答え直すと「結果に戻る」が出て、押すと残りの質問を通らずに、今の回答で計算し直した結果に戻る", () => {
+    start();
+    // 最初の診断の流れでは「結果に戻る」を出さない
+    expect(screen.queryByRole("button", { name: "結果に戻る" })).not.toBeInTheDocument();
+    answerAll(Array.from({ length: 6 }, () => "Aを強く重視"));
+    const before = radarSnapshot();
+    expect(document.querySelector("[data-radar-all-zero='true']")).not.toBeNull();
+
+    // 地域交通（A: 公平性、B: 暮らしの安定）を答え直す
+    const [transport, education] = DEMO_DILEMMAS;
+    if (transport === undefined || education === undefined) {
+      throw new Error("demo data is incomplete");
+    }
+    fireEvent.click(within(mapItem(transport.questionId)).getByRole("button", { name: /この質問に答え直す/u }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    const returnButton = screen.getByRole("button", { name: "結果に戻る" });
+    expect(returnButton).toHaveAccessibleDescription(/結果画面から答え直しています。ほかの質問の回答はそのままです。/u);
+    choose("Bを強く重視");
+    fireEvent.click(returnButton);
+
+    // 残りの5問を通らずに結果へ戻り、見出しにフォーカスを移す
+    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(document.activeElement).toBe(heading());
+    expect(mapItem(transport.questionId)).toHaveAttribute("data-answer", "B_STRONG");
+    expect(mapItem(education.questionId)).toHaveAttribute("data-answer", "A_STRONG");
+    const after = radarSnapshot();
+    // 公平性は −2+(−2) = −4 → −2、暮らしの安定は +2+(+2) = +4 → +2。ほかの4軸は変わらない
+    expect(after.texts.FAIRNESS).toContain("もう一方の考え方を選ぶことが多かった");
+    expect(after.texts.STABILITY).toContain("この考え方の側を選ぶことが多かった");
+    for (const axisId of ["FUTURE", "OPPORTUNITY", "COMMUNITY", "INFRASTRUCTURE"]) {
+      expect(after.texts[axisId], axisId).toBe(before.texts[axisId]);
+      expect(after.dots[axisId], axisId).toBe(before.dots[axisId]);
+    }
+    // 0でない軸ができたので、傾き0の注記は消える
+    expect(document.querySelector("[data-radar-all-zero]")).toBeNull();
+  });
+
+  it("答え直しのあいだは前後の質問へ移っても「結果に戻る」が出て、最後の問では「結果を見る」だけにし、やり直すと出さない", () => {
+    start();
+    answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+    fireEvent.click(screen.getByRole("button", { name: /回答を見直す/u }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    expect(screen.getByRole("button", { name: "結果に戻る" })).toBeInTheDocument();
+
+    fireEvent.click(nextButton());
+    expect(progress()).toHaveTextContent("6問中 2問目");
+    // スキップした質問も、答え直しのあいだは「結果に戻る」を出す（スキップのまま戻れる）
+    expect(screen.getByRole("status")).toHaveTextContent("この質問はスキップしました");
+    expect(screen.getByRole("button", { name: "結果に戻る" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /前の質問へ/u }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    expect(screen.getByRole("button", { name: "結果に戻る" })).toBeInTheDocument();
+
+    for (let index = 1; index < 6; index += 1) {
+      fireEvent.click(nextButton());
+    }
+    expect(progress()).toHaveTextContent("6問中 6問目");
+    expect(screen.queryByRole("button", { name: "結果に戻る" })).not.toBeInTheDocument();
+    expect(nextButton()).toHaveTextContent("結果を見る");
+    fireEvent.click(nextButton());
+    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+
+    // 最初からやり直すと、答え直しではなくなる
+    fireEvent.click(screen.getByRole("button", { name: /最初からやり直す/u }));
+    fireEvent.click(screen.getByRole("button", { name: "回答を消して最初から" }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    expect(screen.queryByRole("button", { name: "結果に戻る" })).not.toBeInTheDocument();
   });
 
   it("結果画面は、見出し → 価値観レーダー → 6つの考え方 → 回答の振り返り → 操作の順に並ぶ", () => {
@@ -537,7 +629,7 @@ describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
     }
     // 考え方AとBが同じ軸の質問（誤り）
     const broken = [{ ...first, optionB: { ...first.optionB, valueAxisId: first.optionA.valueAxisId } }, ...rest];
-    render(<ValuesDiagnosisV2 questions={broken} />);
+    render(<ValuesDiagnosisV2 questionSet={{ ...DEMO_QUESTION_SET, questions: broken }} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     answerAll(Array.from({ length: 6 }, () => "同程度"));
     const radar = screen.getByRole("region", { name: "価値観レーダー" });

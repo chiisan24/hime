@@ -12,13 +12,14 @@ import { AppRoutes as AnalystAppRoutes } from "./analyst/routes.js";
 import { AppRoutes as VisitorAppRoutes } from "./visitor/routes.js";
 
 /*
- * 地域課題ジレンマ診断（v2）のデモを、/values（v1）とは別のルート /values/v2 に置いたときの動作
- * （regional-values-map records/values-v2-axis-analysis.md の10の方針確認5。正式な承認の記録はまだない）。
- * - /values は v1 のまま。/values/v2 では v2 の開始画面を出す。
- * - /values/v2 でも、2022年選挙専用の表示（過去選挙表示・データ種別・フッター）を出さない。
- *   ローカル限定表示、共通ナビ（5項目）、戻る操作は保つ。共通ナビに v2 の項目は足さない。
- * - 架空のデモ用の質問であることと、中立性の点検前であることを出す。
- * - ホームの v2 の入口カードから診断を始め、結果画面で、回答から計算した六角形の価値観レーダーを見られる。
+ * 地域価値観診断（v2 を基盤に統合した、ただ1つの価値観診断）のルート
+ * （2026-11-30 の統合。regional-values-map の records/values-diagnosis-integration.md）。
+ * - /values が正式な入口、/values/v2 は同じ画面の互換ルート。v1 の画面はルートから外した。
+ * - どちらでも、2022年選挙専用の表示（過去選挙表示・データ種別・フッター）を出さない。
+ *   ローカル限定表示、共通ナビ（5項目）、戻る操作は保つ。共通ナビに診断の項目は足さない。
+ * - 公開の質問セットは、承認（A5〜A7）までは架空の DEMO。架空のデモ用の質問であることと、中立性の点検前であることを出す。
+ * - ホームの入口カードは1枚で、/values へ移る。結果画面で、回答から計算した六角形の価値観レーダーを見られる。
+ * - 結果画面の「この分野の政策を見る」リンク（PR #22）は、/values と /values/v2 のどちらにも出す。
  */
 
 const LOCAL_ONLY_TEXT = "デモ版・コンテスト審査用の試作アプリです";
@@ -28,15 +29,21 @@ const FOOTER_NOT_READY_TEXT = "政策解析準備状態: NOT_READY";
 const DEMO_DATA_TEXT = "デモ用の架空データです";
 const VISITOR_NAV_HREFS = ["/", "/schedule", "/candidates", "/comparison", "/venue"];
 const BACK_CONTROL_NAME = "前の画面に戻る。履歴がない場合はホームへ移動";
-const V2_PATH = "/values/v2";
-const V2_HEADING = "地域課題ジレンマ診断";
-const V2_CARD_NAME = "地域課題ジレンマ診断（試作）";
-const V2_HOME_LINK = "ジレンマ診断の試作版を見る";
+const VALUES_PATH = "/values";
+const COMPAT_PATH = "/values/v2";
+const DIAGNOSIS_HEADING = "地域価値観診断";
+const HOME_CARD_NAME = "地域価値観診断をはじめる";
+const HOME_LINK = "診断をはじめる";
 
 const MODES = [
   { mode: "visitor", Routes: VisitorAppRoutes },
   { mode: "analyst", Routes: AnalystAppRoutes },
 ] as const;
+
+/** 2つのモードと、正式な入口・互換ルートの組み合わせ */
+const MODE_PATHS = MODES.flatMap(({ mode, Routes }) =>
+  [VALUES_PATH, COMPAT_PATH].map((path) => ({ mode, path, Routes })),
+);
 
 beforeAll(() => {
   // jsdom は window.scrollTo と <dialog> の showModal / close を実装していないため、最小限の代わりを置く
@@ -109,43 +116,53 @@ function nextButton() {
   return screen.getByRole("button", { name: /次の質問へ|結果を見る/u });
 }
 
-describe("地域課題ジレンマ診断（v2）のルート（/values/v2）", () => {
-  it.each(MODES)("$mode モードで /values/v2 に v2 の開始画面を出し、選挙専用の表示を出さない", ({ Routes }) => {
-    renderWithRouter(<Routes />, { initialEntries: [V2_PATH] });
+describe("地域価値観診断のルート（/values と互換ルートの /values/v2）", () => {
+  it.each(MODE_PATHS)("$mode モードの $path に診断の開始画面を出し、選挙専用の表示を出さない", ({ path, Routes }) => {
+    renderWithRouter(<Routes />, { initialEntries: [path] });
 
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: V2_HEADING })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /診断をはじめる/u })).toBeInTheDocument();
     expectElectionIndependentShell();
     expectDemoAndNeutralityLabels();
     expect(screen.getByText(/画面を確かめるための架空のデモ用の質問です/u)).toBeInTheDocument();
+    // v1 の画面（価値観マップ）は出さない
+    expect(screen.queryByRole("heading", { level: 1, name: "価値観マップ" })).not.toBeInTheDocument();
     // 共通ナビは既存の項目のまま（/values と /values/v2 の項目は足さない）。どの項目も現在地にしない
     expect(navigationHrefs().slice(0, 5)).toEqual(VISITOR_NAV_HREFS);
-    expect(navigationHrefs()).not.toContain("/values");
-    expect(navigationHrefs()).not.toContain(V2_PATH);
+    expect(navigationHrefs()).not.toContain(VALUES_PATH);
+    expect(navigationHrefs()).not.toContain(COMPAT_PATH);
     expect(currentNavigationHrefs()).toEqual([]);
   });
 
-  it.each(MODES)("$mode モードの /values は、これまでどおり v1 の価値観マップのまま", ({ Routes }) => {
-    renderWithRouter(<Routes />, { initialEntries: ["/values"] });
-
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 1, name: V2_HEADING })).not.toBeInTheDocument();
-    expect(document.querySelector("[data-provisional-axes]")).toBeNull();
-    expectElectionIndependentShell();
+  it.each(MODES)("$mode モードの /values と /values/v2 は、同じ画面（同じ質問の数・扱うテーマ・説明）を出す", ({ Routes }) => {
+    const shapeOf = (path: string) => {
+      const view = renderWithRouter(<Routes />, { initialEntries: [path] });
+      const shape = {
+        heading: screen.getByRole("heading", { level: 1 }).textContent,
+        lead: document.querySelector("[data-start-lead='true']")?.textContent,
+        themes: Array.from(document.querySelectorAll<HTMLElement>("[data-start-theme]")).map(
+          (chip) => chip.dataset.startTheme,
+        ),
+      };
+      view.unmount();
+      return shape;
+    };
+    const official = shapeOf(VALUES_PATH);
+    expect(official.themes).toHaveLength(6);
+    expect(shapeOf(COMPAT_PATH)).toEqual(official);
   });
 
-  it.each(["/values/v2/", "/Values/V2", "/VALUES/v2/"])(
-    "%s も React Router と同じ規則で v2 の画面として扱う",
+  it.each(["/values/", "/Values", "/VALUES/", "/values/v2/", "/Values/V2", "/VALUES/v2/"])(
+    "%s も React Router と同じ規則で、地域価値観診断の画面として扱う",
     (path) => {
       renderWithRouter(<VisitorAppRoutes />, { initialEntries: [path] });
-      expect(screen.getByRole("heading", { level: 1, name: V2_HEADING })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
       expectElectionIndependentShell();
     },
   );
 
-  it.each(["/values/v2/extra", "/values/v3"])("%s は、選挙の表示を保った404にする", (path) => {
+  it.each(["/values/extra", "/values/v2/extra", "/values/v3"])("%s は、選挙の表示を保った404にする", (path) => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: [path] });
     expect(
       screen.getByRole("heading", { level: 1, name: "ページが見つかりません" }),
@@ -154,25 +171,27 @@ describe("地域課題ジレンマ診断（v2）のルート（/values/v2）", (
   });
 });
 
-describe("ホーム画面の地域課題ジレンマ診断（v2）の入口", () => {
-  it("v1 の入口カードの下、メインメニューより前に v2 の入口カードを置き、既存のメニューと共通ナビは変えない", () => {
+describe("ホーム画面の地域価値観診断の入口（1枚）", () => {
+  it("メインメニューより前に入口カードを1枚だけ置き、/values へ移る。既存のメニューと共通ナビは変えない", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
-    const v1Card = screen.getByRole("region", { name: "価値観診断をはじめる" });
-    expect(within(v1Card).getByRole("link", { name: "診断をはじめる" })).toHaveAttribute("href", "/values");
-
-    const v2Card = screen.getByRole("region", { name: V2_CARD_NAME });
-    expect(within(v2Card).getByRole("link", { name: V2_HOME_LINK })).toHaveAttribute("href", V2_PATH);
-    expect(within(v2Card).getAllByRole("link")).toHaveLength(1);
-    expect(within(v2Card).getByText("デモ版")).toBeInTheDocument();
-    expect(within(v2Card).getByText("中立性の点検前")).toBeInTheDocument();
-    expect(v2Card).toHaveTextContent("質問は架空のデモ用です。");
-    expect(v2Card).toHaveTextContent("六角形の価値観レーダー");
+    const card = screen.getByRole("region", { name: HOME_CARD_NAME });
+    expect(within(card).getByRole("link", { name: HOME_LINK })).toHaveAttribute("href", VALUES_PATH);
+    expect(within(card).getAllByRole("link")).toHaveLength(1);
+    expect(within(card).getByText("デモ版")).toBeInTheDocument();
+    expect(within(card).getByText("中立性の点検前")).toBeInTheDocument();
+    expect(card).toHaveTextContent("質問は架空のデモ用です。");
+    expect(card).toHaveTextContent("六角形の価値観レーダー");
+    // 価値観診断の入口は1つだけ（v1 と v2 の2枚のカードを1枚にした）
+    const diagnosisLinks = screen
+      .getAllByRole("link")
+      .filter((link) => (link.getAttribute("href") ?? "").startsWith(VALUES_PATH));
+    expect(diagnosisLinks).toEqual([within(card).getByRole("link", { name: HOME_LINK })]);
+    expect(document.querySelector("[data-values-v2-demo]")).toBeNull();
 
     const menu = screen.getByRole("region", { name: "会場閲覧のP0画面" });
-    // 文書の順序: v1 の入口カード → v2 の入口カード → メインメニュー
-    expect(v1Card.compareDocumentPosition(v2Card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(v2Card.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 文書の順序: 診断の入口カード → メインメニュー
+    expect(card.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(menu).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "/schedule",
       "/candidates",
@@ -186,11 +205,11 @@ describe("ホーム画面の地域課題ジレンマ診断（v2）の入口", ()
     expectElectionShell();
   });
 
-  it("v2 の入口カードから診断を始め、6問に答えると、回答から計算した六角形の価値観レーダーを表示する", () => {
+  it("入口カードから診断を始め、6問に答えると、回答から計算した六角形の価値観レーダーを表示する", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
-    fireEvent.click(screen.getByRole("link", { name: V2_HOME_LINK }));
-    expect(screen.getByRole("heading", { level: 1, name: V2_HEADING })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: HOME_LINK }));
+    expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
     expectElectionIndependentShell();
 
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
@@ -232,10 +251,10 @@ describe("ホーム画面の地域課題ジレンマ診断（v2）の入口", ()
     expect(window.sessionStorage.length).toBe(0);
   });
 
-  it("v2 の画面から戻る操作で、選挙の表示があるホームに戻る", () => {
+  it("診断の画面から戻る操作で、選挙の表示があるホームに戻る", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
-    fireEvent.click(screen.getByRole("link", { name: V2_HOME_LINK }));
-    expect(screen.getByRole("heading", { level: 1, name: V2_HEADING })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: HOME_LINK }));
+    expect(screen.getByRole("heading", { level: 1, name: DIAGNOSIS_HEADING })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: BACK_CONTROL_NAME }));
     expect(screen.getByRole("heading", { level: 1, name: "えひめ投票ナビ" })).toBeInTheDocument();
@@ -244,9 +263,10 @@ describe("ホーム画面の地域課題ジレンマ診断（v2）の入口", ()
 });
 
 /*
- * 診断結果から政策比較へのリンク。リンクは、ルートを組み立てる側（visitor・analyst の routes.tsx）が AppLink で作って渡す。
+ * 診断結果から政策比較へのリンク（PR #22）。リンクは、ルートを組み立てる側（visitor・analyst の routes.tsx）が AppLink で作って渡す。
  * 行き先は /comparison?theme=（診断の ThemeId）。政策比較画面が ?theme= を読む処理は別の担当の実装で、
  * ここで確かめるのは、リンクの行き先と、押すと政策比較の画面（/comparison）へ移ること。
+ * 統合の後は、正式な入口の /values にも、互換ルートの /values/v2 と同じリンクを出す。
  */
 const POLICY_THEME_LINKS = [
   ["TRANSPORT", "地域交通"],
@@ -257,7 +277,7 @@ const POLICY_THEME_LINKS = [
   ["POPULATION_REVITALIZATION", "人口減少・地域活性化"],
 ] as const;
 
-function answerAllV2(plan: readonly string[]) {
+function answerAllQuestions(plan: readonly string[]) {
   fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
   for (const step of plan) {
     if (step === "skip") {
@@ -269,10 +289,16 @@ function answerAllV2(plan: readonly string[]) {
   }
 }
 
+function policyLinkShape(): readonly (readonly [string | null, string])[] {
+  return screen
+    .getAllByRole("link", { name: /^この分野の政策を見る/u })
+    .map((link) => [link.getAttribute("href"), link.textContent ?? ""] as const);
+}
+
 describe("診断結果から政策比較へのリンク", () => {
-  it.each(MODES)("$mode モードの結果画面に、6テーマの政策比較へのリンクを、定義順で出す", ({ Routes }) => {
-    renderWithRouter(<Routes />, { initialEntries: [V2_PATH] });
-    answerAllV2(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+  it.each(MODE_PATHS)("$mode モードの $path の結果画面に、6テーマの政策比較へのリンクを、定義順で1つずつ出す", ({ path, Routes }) => {
+    renderWithRouter(<Routes />, { initialEntries: [path] });
+    answerAllQuestions(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
 
     const links = screen.getAllByRole("link", { name: /^この分野の政策を見る/u });
     expect(links).toHaveLength(6);
@@ -282,29 +308,39 @@ describe("診断結果から政策比較へのリンク", () => {
     POLICY_THEME_LINKS.forEach(([, label], index) => {
       expect(links[index]).toHaveAccessibleName(`この分野の政策を見る（${label}）`);
     });
-    // 共通ナビの項目と、既存のルートの一覧は変えない（リンクを足しても、ナビには v2 も比較のテーマも増えない）
+    expect(document.querySelector("[data-policy-links-note='true']")).toHaveTextContent(
+      "6つの分野を、回答に関係なく同じ順番・同じ形で並べています。",
+    );
+    // 共通ナビの項目と、既存のルートの一覧は変えない（リンクを足しても、ナビには診断も比較のテーマも増えない）
     expect(navigationHrefs().slice(0, 5)).toEqual(VISITOR_NAV_HREFS);
     expect(document.body).not.toHaveTextContent(/一致率|ランキング|おすすめ|[0-9０-９]+位/u);
   });
 
-  it.each(MODES)("$mode モード: リンクを押すと、政策比較の画面（/comparison）へ移る", ({ Routes }) => {
-    renderWithRouter(<Routes />, { initialEntries: [V2_PATH] });
-    answerAllV2(Array.from({ length: 6 }, () => "同程度"));
+  it.each(MODES)("$mode モード: 正式な入口の /values と互換ルートの /values/v2 で、リンクの行き先・順番・名前は同じ", ({ Routes }) => {
+    const shapes = [VALUES_PATH, COMPAT_PATH].map((path) => {
+      const view = renderWithRouter(<Routes />, { initialEntries: [path] });
+      answerAllQuestions(Array.from({ length: 6 }, () => "同程度"));
+      const shape = policyLinkShape();
+      view.unmount();
+      return shape;
+    });
+    expect(shapes[0]).toHaveLength(6);
+    expect(shapes[1]).toEqual(shapes[0]);
+  });
+
+  it.each(MODE_PATHS)("$mode モードの $path: リンクを押すと、政策比較の画面（/comparison）へ移る", ({ path, Routes }) => {
+    renderWithRouter(<Routes />, { initialEntries: [path] });
+    answerAllQuestions(Array.from({ length: 6 }, () => "同程度"));
 
     fireEvent.click(screen.getByRole("link", { name: "この分野の政策を見る（防災）" }));
     expect(screen.getByRole("heading", { level: 1, name: "政策比較" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "あなたの地域課題マップ" })).not.toBeInTheDocument();
   });
 
-  it("診断の開始画面と質問の画面には、政策比較へのリンクを出さない", () => {
-    renderWithRouter(<VisitorAppRoutes />, { initialEntries: [V2_PATH] });
+  it.each([VALUES_PATH, COMPAT_PATH])("%s の診断の開始画面と質問の画面には、政策比較へのリンクを出さない", (path) => {
+    renderWithRouter(<VisitorAppRoutes />, { initialEntries: [path] });
     expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
-    expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
-  });
-
-  it("v1（/values）の画面には、政策比較へのリンクを足していない", () => {
-    renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/values"] });
     expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
     expect(screen.queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").includes("theme="))).toEqual(
       [],

@@ -46,7 +46,6 @@ import {
 } from "./public/pages.js";
 import { VISITOR_ROUTE_CONTRACTS } from "./visitor/routeContracts.js";
 import { AppRoutes as VisitorAppRoutes } from "./visitor/routes.js";
-import { ValuesDiagnosis } from "../features/values/ValuesDiagnosis.js";
 
 /*
  * Feature: visitor-analyst-mode-separation, Property 6: preserved shell and route safety contracts
@@ -165,19 +164,19 @@ const PUBLIC_ROUTE_SPECS: readonly AvailableRouteSpec[] = [
     terminalStates: ["NOT_READY"],
   },
   {
-    // 価値観診断（regional-values-map tasks.md 14 の案Bの承認記録）。共通ナビの項目はない
+    // 地域価値観診断（v2 を基盤に統合。regional-values-map tasks.md 14 の案Bの承認記録の /values）。共通ナビの項目はない
     category: "PUBLIC",
     template: "/values",
-    heading: "価値観マップ",
-    pageByMode: samePage(ValuesDiagnosis),
+    heading: "地域価値観診断",
+    pageByMode: samePage(ValuesDiagnosisV2),
     currentNavHref: null,
     terminalStates: [],
   },
   {
-    // 地域課題ジレンマ診断（v2）のデモ。/values（v1）とは別のルート。共通ナビの項目はない
+    // /values の互換ルート（同じ画面）。共通ナビの項目はない
     category: "PUBLIC",
     template: "/values/v2",
-    heading: "地域課題ジレンマ診断",
+    heading: "地域価値観診断",
     pageByMode: samePage(ValuesDiagnosisV2),
     currentNavHref: null,
     terminalStates: [],

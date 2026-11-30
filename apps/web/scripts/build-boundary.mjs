@@ -66,9 +66,9 @@ const PUBLIC_ROUTE_PATHS = Object.freeze([
   "/candidates/:candidateId",
   "/comparison",
   "/venue",
-  // 価値観診断（案B。regional-values-map tasks.md 14 の承認記録）
+  // 地域価値観診断（v2 を基盤に統合した正式な入口。regional-values-map の records/values-diagnosis-integration.md）
   "/values",
-  // 地域課題ジレンマ診断（v2）のデモ。/values とは別のルート（records/values-v2-axis-analysis.md の10。正式な承認の記録は未了）
+  // /values の互換ルート（同じ画面）
   "/values/v2",
 ]);
 

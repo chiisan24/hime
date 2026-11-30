@@ -3,21 +3,24 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { AppShell, VISITOR_NAV_ITEMS } from "../../../shared/ui/AppShell.js";
+import { NoticeBar } from "../../../shared/ui/NoticeBar.js";
 import { SectionCard } from "../../../shared/ui/SectionCard.js";
 import { SAMPLE_AXIS_VALUES } from "../axisAnalysis.js";
 import { ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { UI_VALUE_AXES } from "../demoDilemmas.js";
+import { REGIONAL_DRAFT_QUESTION_SET } from "../drafts/regionalDilemmas.draft.js";
 import { ValuesDiagnosisV2 } from "../ValuesDiagnosisV2.js";
 import "../../../styles.css";
 
 /*
- * 開発中の画面確認専用。
+ * 開発中の画面確認専用（ローカル専用のプレビュー）。
  * `npm run dev` のあと http://127.0.0.1:5173/values-v2-preview.html で開く。
- * Vite のビルドは index.html だけを入口にするため、この画面は dist に入らない。
- * v2 の診断は /values/v2 に登録したため、アプリの中ではそちらで確かめられる。この画面は、主に
- * #radar-sample（URL の末尾に付けて開くと、診断の代わりに、レーダーの表示部品をサンプル値で確かめられる。
- * 分析結果ではない）のために残している。
- * 共通の枠は /values/v2 と同じ見た目にするため、MemoryRouter の "/values/v2" の上に AppShell を置く。
+ * Vite のビルドは index.html だけを入口にするため、この画面は dist に入らない（公開の画面からも読み込まない）。
+ * 地域価値観診断は /values（互換ルートの /values/v2 も同じ画面）に登録したため、公開の質問（DEMO）はアプリの中で確かめられる。
+ * この画面は、次の2つのために残している。
+ * - #radar-sample: 診断の代わりに、レーダーの表示部品をサンプル値で確かめる（分析結果ではない）。
+ * - #regional-draft: 地域課題に基づく未承認の下書き6問（DRAFT）で、診断の流れを確かめる。公開の画面には出さない。
+ * 共通の枠は公開の画面と同じ見た目にするため、MemoryRouter の "/values" の上に AppShell を置く。
  * 診断の結果画面のレーダーは、回答から計算した値で描く（axisAnalysis.ts）。サンプル値は #radar-sample の欄だけに出す。
  */
 
@@ -31,9 +34,25 @@ function RadarSample() {
   );
 }
 
+/** 未承認の下書き（DRAFT）の確認。公開の画面ではないことを、診断の上に出す */
+function RegionalDraftPreview() {
+  return (
+    <div className="grid gap-4">
+      <NoticeBar>
+        ローカルでの確認専用の画面です。地域課題に基づく未承認の下書き（{REGIONAL_DRAFT_QUESTION_SET.label}
+        ）を表示しています。公開の画面（/values）の質問は、承認（A5〜A7）までは架空のデモのままです。
+      </NoticeBar>
+      <ValuesDiagnosisV2 questionSet={REGIONAL_DRAFT_QUESTION_SET} />
+    </div>
+  );
+}
+
 /** 分析結果とサンプル値を同じ画面に並べないよう、#radar-sample のときはサンプルの欄だけを出す */
 function PreviewPage() {
-  return window.location.hash === "#radar-sample" ? <RadarSample /> : <ValuesDiagnosisV2 />;
+  if (window.location.hash === "#radar-sample") {
+    return <RadarSample />;
+  }
+  return window.location.hash === "#regional-draft" ? <RegionalDraftPreview /> : <ValuesDiagnosisV2 />;
 }
 
 const rootElement = document.querySelector<HTMLElement>("#root");
@@ -43,7 +62,7 @@ if (rootElement === null) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MemoryRouter initialEntries={["/values/v2"]}>
+    <MemoryRouter initialEntries={["/values"]}>
       <Routes>
         <Route element={<AppShell navigationItems={VISITOR_NAV_ITEMS} />}>
           <Route element={<PreviewPage />} path="*" />

@@ -1,0 +1,251 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+import { DEMO_DILEMMAS } from "./demoDilemmas.js";
+import { DRAFT_REGIONAL_DILEMMAS, REGIONAL_DRAFT_QUESTION_SET } from "./drafts/regionalDilemmas.draft.js";
+import {
+  DEMO_QUESTION_SET,
+  PUBLIC_QUESTION_SET,
+  publicationIssuesOf,
+  publicQuestionSetOf,
+  QUESTION_SET_LABELS,
+  REQUIRED_APPROVAL_GATES,
+  themesOf,
+} from "./questionSets.js";
+import type { UiApprovalRecord, UiQuestionSet } from "./questionSets.js";
+
+/*
+ * 地域価値観診断の質問セット（DEMO・DRAFT・APPROVED）と、公開の画面で使うセットの決め方の確認。
+ * - A5〜A7 の承認までは、公開の画面は DEMO だけを使う。
+ * - DRAFT は公開の画面で使えない。APPROVED は、A5〜A7 の承認の記録がそろったときだけ使える。
+ * - 未承認の下書き（drafts/）は、公開のビルド（利用者向け・分析者向け）の入口から読み込みをたどっても届かない。
+ * ここで使う承認の記録は、テストのための架空の値で、実際の承認ではない。
+ */
+
+/** テストのための架空の承認の記録（実際の承認ではない） */
+function fictionalApprovals(gates: readonly string[] = REQUIRED_APPROVAL_GATES): UiApprovalRecord[] {
+  return gates.map((gate) => ({
+    gate: gate as UiApprovalRecord["gate"],
+    approvedBy: "テスト用の架空の承認者",
+    approvedOn: "2026-12-01",
+    record: "tests/fictional-approval-record.md",
+  }));
+}
+
+/** 下書きの質問をもとにした、APPROVED の形の写し（表示や判定の確かめ用。公開しない） */
+function approvedCopy(overrides: Partial<UiQuestionSet> = {}): UiQuestionSet {
+  return {
+    setId: "test-approved-copy",
+    status: "APPROVED",
+    label: "テスト用の写し",
+    questions: DRAFT_REGIONAL_DILEMMAS.map((question) => ({ ...question, isDemo: false })),
+    approvals: fictionalApprovals(),
+    ...overrides,
+  };
+}
+
+describe("公開の画面で使う質問セット", () => {
+  it("A5〜A7 の承認までは、公開の画面（/values と /values/v2）は架空の DEMO を使い、使えない理由はない", () => {
+    expect(PUBLIC_QUESTION_SET).toBe(DEMO_QUESTION_SET);
+    expect(PUBLIC_QUESTION_SET.status).toBe("DEMO");
+    expect(PUBLIC_QUESTION_SET.questions).toBe(DEMO_DILEMMAS);
+    expect(PUBLIC_QUESTION_SET.questions.every((question) => question.isDemo)).toBe(true);
+    expect(publicationIssuesOf(PUBLIC_QUESTION_SET)).toEqual([]);
+  });
+
+  it("下書き（DRAFT）は、構造が正しくても公開の画面で使えず、渡すと DEMO に戻る", () => {
+    expect(REGIONAL_DRAFT_QUESTION_SET.status).toBe("DRAFT");
+    expect(REGIONAL_DRAFT_QUESTION_SET.approvals).toEqual([]);
+    expect(publicationIssuesOf(REGIONAL_DRAFT_QUESTION_SET)).toEqual(["DRAFT_IS_NOT_PUBLIC"]);
+    expect(publicQuestionSetOf(REGIONAL_DRAFT_QUESTION_SET)).toBe(DEMO_QUESTION_SET);
+  });
+
+  it("APPROVED は、A5・A6・A7 の承認の記録がそろわないと使えない（記録がない、足りない、欠けた項目がある）", () => {
+    expect(publicationIssuesOf(approvedCopy({ approvals: [] }))).toEqual([
+      "MISSING_APPROVAL_A5",
+      "MISSING_APPROVAL_A6",
+      "MISSING_APPROVAL_A7",
+    ]);
+    expect(publicationIssuesOf(approvedCopy({ approvals: fictionalApprovals(["A5", "A6"]) }))).toEqual([
+      "MISSING_APPROVAL_A7",
+    ]);
+    const [a5, a6, a7] = fictionalApprovals();
+    if (a5 === undefined || a6 === undefined || a7 === undefined) {
+      throw new Error("the fictional approvals are incomplete");
+    }
+    expect(
+      publicationIssuesOf(
+        approvedCopy({
+          approvals: [
+            { ...a5, approvedBy: " " },
+            { ...a6, approvedOn: "2026-02-30" },
+            { ...a7, record: "" },
+          ],
+        }),
+      ),
+    ).toEqual(["INCOMPLETE_APPROVAL_A5", "INCOMPLETE_APPROVAL_A6", "INCOMPLETE_APPROVAL_A7"]);
+    // 下書きを、状態だけ APPROVED に書き換えても使えない（記録がなく、架空データの印も残る）
+    expect(publicationIssuesOf({ ...REGIONAL_DRAFT_QUESTION_SET, status: "APPROVED" })).toEqual([
+      "MISSING_APPROVAL_A5",
+      "MISSING_APPROVAL_A6",
+      "MISSING_APPROVAL_A7",
+      "APPROVED_QUESTION_MARKED_AS_DEMO",
+    ]);
+    for (const set of [approvedCopy({ approvals: [] }), { ...REGIONAL_DRAFT_QUESTION_SET, status: "APPROVED" as const }]) {
+      expect(publicQuestionSetOf(set)).toBe(DEMO_QUESTION_SET);
+    }
+  });
+
+  it("承認の記録がそろった APPROVED のセットだけが、そのまま公開の画面のセットになる（架空の記録で確かめる）", () => {
+    const approved = approvedCopy();
+    expect(publicationIssuesOf(approved)).toEqual([]);
+    expect(publicQuestionSetOf(approved)).toBe(approved);
+  });
+
+  it("結果画面の前提（各軸が考え方A側に1回、B側に1回）が崩れたセットは、状態によらず使えない", () => {
+    const [first, second, ...rest] = DEMO_DILEMMAS;
+    if (first === undefined || second === undefined) {
+      throw new Error("the demo questions are incomplete");
+    }
+    // 2問目の考え方Aを1問目と同じ軸にする（その軸がA側に2回、元の軸がA側に0回）
+    const twice = [first, { ...second, optionA: { ...second.optionA, valueAxisId: first.optionA.valueAxisId } }, ...rest];
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: twice })).toContain("AXIS_NOT_ONCE_ON_EACH_SIDE");
+    // 1問目の考え方AとBを同じ軸にする（計算が誤りとして断る）
+    const same = [{ ...first, optionB: { ...first.optionB, valueAxisId: first.optionA.valueAxisId } }, second, ...rest];
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: same })).toEqual(
+      expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_NOT_ONCE_ON_EACH_SIDE"]),
+    );
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [] })).toEqual(["NO_QUESTIONS"]);
+    // DEMO に架空データの印のない質問が混ざると使えない
+    expect(
+      publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [{ ...first, isDemo: false }, second, ...rest] }),
+    ).toEqual(["DEMO_QUESTION_NOT_MARKED"]);
+  });
+});
+
+describe("質問セットの状態ごとの表示と、テーマのまとめ方", () => {
+  it("DEMO は架空データ、DRAFT は未承認の下書きであることを出し、APPROVED はどちらも出さない", () => {
+    expect(QUESTION_SET_LABELS.DEMO).toMatchObject({ badge: "デモ版", banner: "デモ用の架空データです" });
+    expect(QUESTION_SET_LABELS.DRAFT).toMatchObject({
+      badge: "未承認の下書き",
+      banner: "未承認の下書きの質問です（ローカルでの確認専用）",
+    });
+    expect(QUESTION_SET_LABELS.DRAFT.notice).not.toContain("ある町");
+    expect(QUESTION_SET_LABELS.APPROVED).toEqual({ badge: null, banner: null, noticeTag: null, notice: null });
+  });
+
+  it("テーマは重ねずに最初に出てくる順で数える（DEMO は6テーマに1問ずつ、DRAFT は3テーマに2問ずつ）", () => {
+    expect(themesOf(DEMO_DILEMMAS).map((theme) => [theme.themeId, theme.firstIndex, theme.count])).toEqual(
+      DEMO_DILEMMAS.map((question, index) => [question.themeId, index, 1]),
+    );
+    expect(themesOf(DRAFT_REGIONAL_DILEMMAS).map((theme) => [theme.themeLabel, theme.firstIndex, theme.count])).toEqual([
+      ["人口減少・地域活性化", 0, 2],
+      ["防災", 2, 2],
+      ["教育・子育て", 4, 2],
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 公開のビルドに下書きが入らないこと
+// ---------------------------------------------------------------------------
+
+const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const SOURCE_EXTENSIONS = [".ts", ".tsx"] as const;
+
+/**
+ * vite.config.ts の別名。ビルドの種類（利用者向け・分析者向け）で行き先が変わるので、両方をたどる。
+ * 入口は index.html が読み込む src/main.tsx。
+ */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {
+  "#app-routes": ["src/app/visitor/routes.tsx", "src/app/analyst/routes.tsx"],
+  "#past-election": ["src/app/public/pastElection.tsx", "src/app/public/pastElectionExcluded.ts"],
+};
+
+function isFile(candidate: string): boolean {
+  return existsSync(candidate) && statSync(candidate).isFile();
+}
+
+function resolveSpecifier(fromFile: string, specifier: string): readonly string[] {
+  const aliased = ALIASES[specifier];
+  if (aliased !== undefined) {
+    return aliased.map((relative) => path.join(WEB_ROOT, relative));
+  }
+  if (!specifier.startsWith(".")) {
+    // パッケージ（react、@ehime-vote-navigator/* など）。apps/web の下書きは含まない
+    return [];
+  }
+  const base = path.resolve(path.dirname(fromFile), specifier);
+  const stem = base.replace(/\.(?:[cm]?js|jsx)$/u, "");
+  const candidates = [
+    ...SOURCE_EXTENSIONS.map((extension) => `${stem}${extension}`),
+    base,
+    ...SOURCE_EXTENSIONS.map((extension) => path.join(base, `index${extension}`)),
+  ];
+  const found = candidates.find(isFile);
+  return found === undefined || !SOURCE_EXTENSIONS.some((extension) => found.endsWith(extension)) ? [] : [found];
+}
+
+/** 入口から、import・export from・動的な import をたどって届くソースのファイル（型だけの読み込みも含めて厳しめに見る） */
+function reachableModules(entries: readonly string[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const queue = entries.map((entry) => path.join(WEB_ROOT, entry));
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (file === undefined || seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const info = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
+    for (const imported of info.importedFiles) {
+      queue.push(...resolveSpecifier(file, imported.fileName));
+    }
+  }
+  return seen;
+}
+
+function relativeOf(file: string): string {
+  return path.relative(WEB_ROOT, file).split(path.sep).join("/");
+}
+
+describe("未承認の質問（DRAFT）は公開のビルドに入らない", () => {
+  const reachable = [...reachableModules(["src/main.tsx"])].map(relativeOf).sort();
+
+  it("ビルドの入口（src/main.tsx）から読み込みをたどると、両方のルート、地域価値観診断の画面、質問セットに届く", () => {
+    expect(reachable).toEqual(
+      expect.arrayContaining([
+        "src/App.tsx",
+        "src/app/visitor/routes.tsx",
+        "src/app/analyst/routes.tsx",
+        "src/app/public/pages.tsx",
+        "src/features/values-v2/ValuesDiagnosisV2.tsx",
+        "src/features/values-v2/questionSets.ts",
+        "src/features/values-v2/demoDilemmas.ts",
+      ]),
+    );
+  });
+
+  it("下書き（features/values-v2/drafts/）、ローカル専用のプレビュー、テストのファイルには届かない", () => {
+    expect(reachable.filter((file) => file.startsWith("src/features/values-v2/drafts/"))).toEqual([]);
+    expect(reachable.filter((file) => file.startsWith("src/features/values-v2/preview/"))).toEqual([]);
+    expect(reachable.filter((file) => /\.test\.tsx?$/u.test(file))).toEqual([]);
+  });
+
+  it("届くファイルのどれにも、下書きの状況文と考え方の文が書かれていない（写して公開していない）", () => {
+    const texts = DRAFT_REGIONAL_DILEMMAS.flatMap((question) => [
+      question.situation,
+      question.optionA.text,
+      question.optionB.text,
+    ]);
+    for (const file of reachable) {
+      const source = readFileSync(path.join(WEB_ROOT, file), "utf8");
+      for (const text of texts) {
+        expect(source.includes(text), `${file}: ${text}`).toBe(false);
+      }
+    }
+  });
+});
