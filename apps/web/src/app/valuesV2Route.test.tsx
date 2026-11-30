@@ -242,3 +242,72 @@ describe("ホーム画面の地域課題ジレンマ診断（v2）の入口", ()
     expectElectionShell();
   });
 });
+
+/*
+ * 診断結果から政策比較へのリンク。リンクは、ルートを組み立てる側（visitor・analyst の routes.tsx）が AppLink で作って渡す。
+ * 行き先は /comparison?theme=（診断の ThemeId）。政策比較画面が ?theme= を読む処理は別の担当の実装で、
+ * ここで確かめるのは、リンクの行き先と、押すと政策比較の画面（/comparison）へ移ること。
+ */
+const POLICY_THEME_LINKS = [
+  ["TRANSPORT", "地域交通"],
+  ["EDUCATION_CHILDCARE", "教育・子育て"],
+  ["ECONOMY_EMPLOYMENT", "地域経済・雇用"],
+  ["HEALTHCARE_WELFARE", "医療・福祉"],
+  ["DISASTER_PREVENTION", "防災"],
+  ["POPULATION_REVITALIZATION", "人口減少・地域活性化"],
+] as const;
+
+function answerAllV2(plan: readonly string[]) {
+  fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
+  for (const step of plan) {
+    if (step === "skip") {
+      fireEvent.click(screen.getByRole("button", { name: "スキップ" }));
+    } else {
+      choose(step);
+      fireEvent.click(nextButton());
+    }
+  }
+}
+
+describe("診断結果から政策比較へのリンク", () => {
+  it.each(MODES)("$mode モードの結果画面に、6テーマの政策比較へのリンクを、定義順で出す", ({ Routes }) => {
+    renderWithRouter(<Routes />, { initialEntries: [V2_PATH] });
+    answerAllV2(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+
+    const links = screen.getAllByRole("link", { name: /^この分野の政策を見る/u });
+    expect(links).toHaveLength(6);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      POLICY_THEME_LINKS.map(([themeId]) => `/comparison?theme=${themeId}`),
+    );
+    POLICY_THEME_LINKS.forEach(([, label], index) => {
+      expect(links[index]).toHaveAccessibleName(`この分野の政策を見る（${label}）`);
+    });
+    // 共通ナビの項目と、既存のルートの一覧は変えない（リンクを足しても、ナビには v2 も比較のテーマも増えない）
+    expect(navigationHrefs().slice(0, 5)).toEqual(VISITOR_NAV_HREFS);
+    expect(document.body).not.toHaveTextContent(/一致率|ランキング|おすすめ|[0-9０-９]+位/u);
+  });
+
+  it.each(MODES)("$mode モード: リンクを押すと、政策比較の画面（/comparison）へ移る", ({ Routes }) => {
+    renderWithRouter(<Routes />, { initialEntries: [V2_PATH] });
+    answerAllV2(Array.from({ length: 6 }, () => "同程度"));
+
+    fireEvent.click(screen.getByRole("link", { name: "この分野の政策を見る（防災）" }));
+    expect(screen.getByRole("heading", { level: 1, name: "政策比較" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: "あなたの地域課題マップ" })).not.toBeInTheDocument();
+  });
+
+  it("診断の開始画面と質問の画面には、政策比較へのリンクを出さない", () => {
+    renderWithRouter(<VisitorAppRoutes />, { initialEntries: [V2_PATH] });
+    expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
+    expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
+  });
+
+  it("v1（/values）の画面には、政策比較へのリンクを足していない", () => {
+    renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/values"] });
+    expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").includes("theme="))).toEqual(
+      [],
+    );
+  });
+});

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import "../../../../../tests/harness/react-renderer.js";
 import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
-import type { DilemmaAnswers, UiAxisAnalyzer, UiAxisDisplayValue } from "./uiTypes.js";
+import type { DilemmaAnswers, UiAxisAnalyzer, UiAxisDisplayValue, UiPolicyLinkRenderer } from "./uiTypes.js";
 import { ValuesDiagnosisV2 } from "./ValuesDiagnosisV2.js";
 
 /*
@@ -730,5 +730,151 @@ describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
     expect(progress()).toHaveTextContent("6問中 1問目");
     expect(screen.queryByText(/この質問はスキップしました/u)).not.toBeInTheDocument();
     expect(radios().every((radio) => !radio.checked)).toBe(true);
+  });
+});
+
+/*
+ * 結果画面の「この分野の政策を見る」リンク。リンクを作る関数は、ルートを組み立てる側（app/visitor・app/analyst）が渡す。
+ * この部品は React Router を使わないので、ここでは、ルーターなしで描ける単純な <a> を作る関数を渡して確かめる。
+ * 実際のリンク（AppLink）と、押したときの移動は app/valuesV2Route.test.tsx で確かめる。
+ */
+describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
+  const POLICY_LINK_NAME = /^この分野の政策を見る/u;
+  /** 診断の6テーマと、画面に出るテーマ名（定義順。回答では変わらない） */
+  const THEME_LINKS = [
+    ["TRANSPORT", "地域交通"],
+    ["EDUCATION_CHILDCARE", "教育・子育て"],
+    ["ECONOMY_EMPLOYMENT", "地域経済・雇用"],
+    ["HEALTHCARE_WELFARE", "医療・福祉"],
+    ["DISASTER_PREVENTION", "防災"],
+    ["POPULATION_REVITALIZATION", "人口減少・地域活性化"],
+  ] as const;
+
+  const renderPolicyLink: UiPolicyLinkRenderer = ({ themeId, className, children }) => (
+    <a className={className} data-policy-link={themeId} href={`/comparison?theme=${themeId}`}>
+      {children}
+    </a>
+  );
+
+  function startWithLinks() {
+    render(<ValuesDiagnosisV2 renderPolicyLink={renderPolicyLink} />);
+    fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
+  }
+
+  function policyLinks(): HTMLAnchorElement[] {
+    return screen.queryAllByRole("link", { name: POLICY_LINK_NAME }) as HTMLAnchorElement[];
+  }
+
+  it("リンクを作る関数を渡さないときは、結果画面にリンクも説明の文も出さない（既存の表示のまま）", () => {
+    start();
+    answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+
+    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(document.querySelector("[data-policy-links-note]")).toBeNull();
+    expect(document.body).not.toHaveTextContent("この分野の政策を見る");
+  });
+
+  it("6テーマすべてに、テーマごとの ThemeId を使った行き先のリンクを、定義順で出す", () => {
+    startWithLinks();
+    answerAll(["Aを強く重視", "Aをやや重視", "同程度", "Bをやや重視", "Bを強く重視", "Aを強く重視"]);
+
+    const links = policyLinks();
+    expect(links).toHaveLength(6);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      THEME_LINKS.map(([themeId]) => `/comparison?theme=${themeId}`),
+    );
+    // 読み上げでは、どの分野のリンクか区別できる
+    expect(links.map((link) => link.getAttribute("data-policy-link"))).toEqual(THEME_LINKS.map(([themeId]) => themeId));
+    THEME_LINKS.forEach(([themeId, label], index) => {
+      expect(links[index]).toHaveAccessibleName(`この分野の政策を見る（${label}）`);
+      // リンクは、そのテーマの回答の振り返りの項目の中にある
+      const question = DEMO_DILEMMAS.find((candidate) => candidate.themeId === themeId);
+      expect(question, themeId).toBeDefined();
+      expect(links[index]?.closest("li")).toBe(mapItem(question?.questionId ?? ""));
+    });
+    expect(DEMO_DILEMMAS.map((question) => question.themeId)).toEqual(THEME_LINKS.map(([themeId]) => themeId));
+    expect(document.querySelector("[data-policy-links-note]")).toHaveTextContent("政策比較のデータは架空です");
+  });
+
+  it("スキップした分野と、答えた分野の、どちらにもリンクを出す", () => {
+    startWithLinks();
+    answerAll(["skip", "同程度", "skip", "Bをやや重視", "skip", "Bを強く重視"]);
+
+    const links = policyLinks();
+    expect(links).toHaveLength(6);
+    const [transport, , economy, , disaster] = DEMO_DILEMMAS;
+    for (const question of [transport, economy, disaster]) {
+      if (question === undefined) {
+        throw new Error("demo data is incomplete");
+      }
+      expect(mapItem(question.questionId)).toHaveAttribute("data-answer", "SKIPPED");
+      expect(
+        within(mapItem(question.questionId)).getByRole("link", { name: POLICY_LINK_NAME }),
+      ).toHaveAttribute("href", `/comparison?theme=${question.themeId}`);
+    }
+  });
+
+  it("回答によって、リンクの順番も、見た目も、文言も変えない（特定の分野を強調しない）", () => {
+    const linkShapeAfter = (plan: readonly string[]) => {
+      const { unmount } = render(<ValuesDiagnosisV2 renderPolicyLink={renderPolicyLink} />);
+      fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
+      answerAll(plan);
+      const shape = policyLinks().map((link) => ({
+        href: link.getAttribute("href"),
+        className: link.className,
+        name: link.textContent,
+        parent: link.parentElement?.className,
+        emphasis: link.getAttribute("aria-current") ?? link.getAttribute("data-emphasis"),
+      }));
+      unmount();
+      return shape;
+    };
+
+    const strong = linkShapeAfter(Array.from({ length: 6 }, () => "Aを強く重視"));
+    const mixed = linkShapeAfter(["Bを強く重視", "skip", "同程度", "skip", "Bをやや重視", "Aをやや重視"]);
+    const allSkipped = linkShapeAfter(Array.from({ length: 6 }, () => "skip"));
+    expect(strong).toHaveLength(6);
+    expect(mixed).toEqual(strong);
+    expect(allSkipped).toEqual(strong);
+    expect(new Set(strong.map((item) => item.className)).size).toBe(1);
+    expect(strong.every((item) => item.emphasis === null)).toBe(true);
+  });
+
+  it("候補者の推薦、ランキング、一致率を出さない", () => {
+    startWithLinks();
+    answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+
+    expect(document.body).not.toHaveTextContent(/一致率|ランキング|おすすめ|[0-9０-９]+位/u);
+    // 行き先は、分野の指定だけ。候補者の指定や、回答の値をURLに入れない
+    for (const link of policyLinks()) {
+      expect(link.getAttribute("href")).toMatch(/^\/comparison\?theme=[A-Z_]+$/u);
+    }
+    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it("リンクがあっても、回答の答え直しとやり直しは、これまでどおり動く", () => {
+    startWithLinks();
+    answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+
+    const [transport] = DEMO_DILEMMAS;
+    if (transport === undefined) {
+      throw new Error("demo data is incomplete");
+    }
+    fireEvent.click(within(mapItem(transport.questionId)).getByRole("button", { name: /この質問に答え直す/u }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    choose("Bを強く重視");
+    for (let index = 1; index <= 6; index += 1) {
+      fireEvent.click(nextButton());
+    }
+    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(mapItem(transport.questionId)).toHaveAttribute("data-answer", "B_STRONG");
+    expect(policyLinks()).toHaveLength(6);
+
+    fireEvent.click(screen.getByRole("button", { name: /最初からやり直す/u }));
+    fireEvent.click(screen.getByRole("button", { name: "回答を消して最初から" }));
+    expect(progress()).toHaveTextContent("6問中 1問目");
+    expect(policyLinks()).toHaveLength(0);
   });
 });
