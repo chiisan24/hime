@@ -21,6 +21,7 @@ type DilemmaStartPageProps = Readonly<{
 }>;
 
 const LEARN_ITEMS = [
+  "6つの考え方を比べたときの傾き（六角形の価値観レーダー。比べた相手に対する選び方で、順位や点数ではありません）",
   "地域課題ごとに、2つの考え方のどちらをどのくらい重視したか",
   "回答した問いと、スキップした問いの数",
 ] as const;
@@ -59,7 +60,7 @@ export function DilemmaStartPage({ questions, isDemo, focusHeading, onStart }: D
           地域の課題で、あなたはどちらを重視する？
         </p>
         <p className="mt-2 text-sm leading-6 text-ink-soft">
-          交通や子育て、防災などの地域課題について、両立が難しい2つの考え方を比べて答えます。答え終わると、テーマごとに自分がどちらに寄ったかを、地域課題マップで振り返れます。
+          交通や子育て、防災などの地域課題について、両立が難しい2つの考え方を比べて答えます。答え終わると、6つの考え方を比べたときの傾きを六角形の価値観レーダーで、地域課題ごとにどちらに寄ったかを地域課題マップで振り返れます。
         </p>
         <ul className="mt-4 flex flex-wrap gap-2" role="list">
           <li className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary-light px-3 text-sm font-bold text-primary-dark">

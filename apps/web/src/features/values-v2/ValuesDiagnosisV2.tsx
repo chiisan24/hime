@@ -16,11 +16,14 @@ import { useDilemmaAnswers } from "./useDilemmaAnswers.js";
  * - 質問は UI 専用の仮データ（demoDilemmas.ts）。正式な v2 の契約ができたら差し替える。
  * - 結果画面の価値観レーダーの値は analyzeAxes が回答から作る。既定の analyzeValueAxes（axisAnalysis.ts）は、
  *   回答から6軸を計算する。答え直すと、結果画面を開くたびに今の回答から計算し直す（前の結果を持ち越さない）。
+ * - 結果画面から答え直すとき（editing）は、質問画面に「結果に戻る」を出し、残りの質問を通らずに結果へ戻れる。
+ *   前後の質問へ移っても答え直しのまま。最初からやり直す・診断をやめると、答え直しではなくなる。
  */
 
 type Step =
   | Readonly<{ kind: "start" }>
-  | Readonly<{ kind: "question"; index: number }>
+  /** editing: 結果画面から答え直しているか */
+  | Readonly<{ kind: "question"; index: number; editing: boolean }>
   | Readonly<{ kind: "result" }>;
 
 type ValuesDiagnosisV2Props = Readonly<{
@@ -75,8 +78,8 @@ export function ValuesDiagnosisV2({
     setHasMoved(true);
     setStep(next);
   };
-  const advanceFrom = (index: number) =>
-    goTo(index + 1 >= total ? { kind: "result" } : { kind: "question", index: index + 1 });
+  const advanceFrom = (index: number, editing: boolean) =>
+    goTo(index + 1 >= total ? { kind: "result" } : { kind: "question", index: index + 1, editing });
 
   let screen;
   if (step.kind === "start") {
@@ -84,7 +87,7 @@ export function ValuesDiagnosisV2({
       <DilemmaStartPage
         focusHeading={hasMoved}
         isDemo={isDemo}
-        onStart={() => goTo({ kind: "question", index: 0 })}
+        onStart={() => goTo({ kind: "question", index: 0, editing: false })}
         questions={questions}
       />
     );
@@ -95,15 +98,18 @@ export function ValuesDiagnosisV2({
         <DilemmaQuestionPage
           answer={answers[question.questionId]}
           onAnswer={answer}
-          onNext={() => advanceFrom(step.index)}
-          onPrevious={() => goTo({ kind: "question", index: Math.max(0, step.index - 1) })}
+          onNext={() => advanceFrom(step.index, step.editing)}
+          onPrevious={() =>
+            goTo({ kind: "question", index: Math.max(0, step.index - 1), editing: step.editing })
+          }
           onQuit={() => {
             reset();
             goTo({ kind: "start" });
           }}
+          onReturnToResult={step.editing ? () => goTo({ kind: "result" }) : undefined}
           onSkip={(questionId) => {
             skip(questionId);
-            advanceFrom(step.index);
+            advanceFrom(step.index, step.editing);
           }}
           position={step.index + 1}
           question={question}
@@ -117,10 +123,10 @@ export function ValuesDiagnosisV2({
         answers={answers}
         axes={axes}
         isDemo={isDemo}
-        onEdit={(index) => goTo({ kind: "question", index })}
+        onEdit={(index) => goTo({ kind: "question", index, editing: true })}
         onRestart={() => {
           reset();
-          goTo({ kind: "question", index: 0 });
+          goTo({ kind: "question", index: 0, editing: false });
         }}
         questions={questions}
       />

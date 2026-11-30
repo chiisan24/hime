@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Info, SkipForward } from "lucide-react";
+import { ArrowLeft, ArrowRight, Info, ListChecks, SkipForward } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Badge } from "../../../shared/ui/Badge.js";
@@ -23,11 +23,17 @@ type DilemmaQuestionPageProps = Readonly<{
   onPrevious: () => void;
   onNext: () => void;
   onQuit: () => void;
+  /**
+   * 結果画面から答え直しているときだけ渡す。残りの質問を通らずに、今の回答で計算し直した結果へ戻る。
+   * 結果画面に来た時点で、どの質問も回答かスキップが済んでいる（答え直しでは未回答に戻せない）
+   */
+  onReturnToResult?: (() => void) | undefined;
 }>;
 
 /**
  * v2 の質問画面。1画面に1問。状況文、考え方A・B、5段階、スキップ、前後の移動、進捗を出す。
  * 5段階を選んだだけでは進まず、「次の質問へ」で進む。スキップはその場で次へ進む。
+ * 結果画面から答え直しているときは「結果に戻る」も出す（最後の問では「結果を見る」と同じなので出さない）。
  */
 export function DilemmaQuestionPage({
   question,
@@ -39,10 +45,12 @@ export function DilemmaQuestionPage({
   onPrevious,
   onNext,
   onQuit,
+  onReturnToResult,
 }: DilemmaQuestionPageProps) {
   const headingRef = useHeadingFocus<HTMLHeadingElement>(question.questionId, true);
   const hintId = useId();
   const optionsId = useId();
+  const returnNoteId = useId();
   const [quitDialogOpen, setQuitDialogOpen] = useState(false);
   const ThemeIcon = THEME_ICONS[question.themeId];
   const isFirst = position <= 1;
@@ -136,6 +144,22 @@ export function DilemmaQuestionPage({
       ) : null}
 
       <div className="mt-5 border-t border-line pt-4">
+        {onReturnToResult === undefined || isLast ? null : (
+          <div className="mb-4 grid gap-2 rounded-lg bg-surface px-3 py-3" data-edit-return="true">
+            <p className="text-sm leading-6 text-ink" id={returnNoteId}>
+              結果画面から答え直しています。ほかの質問の回答はそのままです。「結果に戻る」を押すと、今の回答から計算し直した結果を表示します。
+            </p>
+            <button
+              aria-describedby={returnNoteId}
+              className={`${SECONDARY_BUTTON_CLASS} w-full sm:w-auto sm:justify-self-start`}
+              onClick={onReturnToResult}
+              type="button"
+            >
+              <ListChecks aria-hidden="true" className="size-4 shrink-0" />
+              結果に戻る
+            </button>
+          </div>
+        )}
         {decided ? null : (
           <p className="mb-3 flex items-center gap-1.5 text-sm text-ink-soft" id={hintId}>
             <Info aria-hidden="true" className="size-4 shrink-0 text-primary" />
