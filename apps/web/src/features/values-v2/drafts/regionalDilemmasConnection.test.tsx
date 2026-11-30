@@ -4,17 +4,20 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import "../../../../../../tests/harness/react-renderer.js";
 import { UI_VALUE_AXES } from "../demoDilemmas.js";
-import type { UiDilemmaQuestion } from "../uiTypes.js";
+import type { UiQuestionSet } from "../questionSets.js";
+import type { UiPolicyLinkRenderer } from "../uiTypes.js";
 import { ValuesDiagnosisV2 } from "../ValuesDiagnosisV2.js";
-import { DRAFT_REGIONAL_DILEMMAS } from "./regionalDilemmas.draft.js";
+import { DRAFT_REGIONAL_DILEMMAS, REGIONAL_DRAFT_QUESTION_SET } from "./regionalDilemmas.draft.js";
 
 /*
- * 地域課題に基づく v2 の質問の下書き（未承認）を、今の v2 の画面に、質問を差し替える引数（questions）で渡したときの接続の確認。
- * v2 の画面、計算、デモの質問は変えていない。下書きを正式に反映するかは、承認（A5、A6）の後に決める。
- * 最後の describe は、正式に反映する前に決めることの「現状の記録」で、望ましい振る舞いとして固定するものではない。
+ * 地域課題に基づく v2 の質問の下書き（未承認。質問セットの状態は DRAFT）を、地域価値観診断の画面に、質問セットの引数
+ * （questionSet）で渡したときの接続の確認。計算と公開の画面の質問（DEMO）は変えていない。
+ * 公開の画面への反映は、承認（A5〜A7）の記録をつけた APPROVED のセットにしてから行う。
  */
 
 const DRAFT = DRAFT_REGIONAL_DILEMMAS;
+const DRAFT_SET = REGIONAL_DRAFT_QUESTION_SET;
+const DRAFT_THEME_LABELS = ["人口減少・地域活性化", "防災", "教育・子育て"] as const;
 const AXIS_LABEL_PATTERN = new RegExp(UI_VALUE_AXES.map((axis) => axis.label).join("|"), "u");
 
 beforeAll(() => {
@@ -45,8 +48,20 @@ function choose(labelStart: string) {
   fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${labelStart}：`, "u") }));
 }
 
-function start(questions: readonly UiDilemmaQuestion[] = DRAFT) {
-  const view = render(<ValuesDiagnosisV2 questions={questions} />);
+/** テスト用の「この分野の政策を見る」リンク（ルーターを使わない。行き先の形は PR #22 と同じ） */
+const renderPolicyLink: UiPolicyLinkRenderer = ({ themeId, className, children }) => (
+  <a className={className} data-policy-link={themeId} href={`/comparison?theme=${themeId}`}>
+    {children}
+  </a>
+);
+
+function start(
+  set: UiQuestionSet = DRAFT_SET,
+  options: Readonly<{ policyLinks?: boolean }> = {},
+) {
+  const view = render(
+    <ValuesDiagnosisV2 questionSet={set} renderPolicyLink={options.policyLinks === true ? renderPolicyLink : undefined} />,
+  );
   fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
   return view;
 }
@@ -82,7 +97,7 @@ function radarDots(): Element[] {
   return Array.from(document.querySelectorAll("figure[data-radar-mode='analysis'] svg circle[data-axis]"));
 }
 
-describe("下書きの質問を今の v2 の画面に渡したときの接続（v2 は変えていない）", () => {
+describe("下書きの質問セット（DRAFT）を地域価値観診断の画面に渡したときの接続（計算は変えていない）", () => {
   it("6問を渡した順に1問ずつ出し、状況文と考え方A・Bを表示する。質問の画面には軸の名前を出さない", () => {
     start();
     DRAFT.forEach((question, index) => {
@@ -160,33 +175,81 @@ describe("下書きの質問を今の v2 の画面に渡したときの接続（
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中0問に回答しました");
   });
 
-  it("下書きは isDemo のままなので「デモ用の架空データです」と「デモ版」が出る。isDemo を外した写しでは、どちらも出ない", () => {
-    const demo = start();
-    expect(screen.getByText("デモ用の架空データです")).toBeInTheDocument();
-    answerAll(Array.from({ length: 6 }, () => "同程度"));
-    expect(screen.getByText("デモ版")).toBeInTheDocument();
-    demo.unmount();
-
-    start(DRAFT.map((question) => ({ ...question, isDemo: false })));
+  it("下書き（DRAFT）では、下書きであることを出し、架空のデモの表示は出さない。APPROVED の状態の写しでは、どちらも出ない", () => {
+    const draft = start();
+    expect(screen.getByRole("note")).toHaveTextContent("未承認の下書きの質問です（ローカルでの確認専用）");
     expect(screen.queryByText("デモ用の架空データです")).not.toBeInTheDocument();
     answerAll(Array.from({ length: 6 }, () => "同程度"));
+    expect(screen.getByText("未承認の下書き")).toBeInTheDocument();
     expect(screen.queryByText("デモ版")).not.toBeInTheDocument();
+    draft.unmount();
+
+    // 表示の確かめだけのための写し（承認の記録はないので、公開の画面には使えない。questionSets.test.ts を参照）
+    start({ ...DRAFT_SET, status: "APPROVED", questions: DRAFT.map((question) => ({ ...question, isDemo: false })) });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    answerAll(Array.from({ length: 6 }, () => "同程度"));
+    expect(screen.queryByText("デモ版")).not.toBeInTheDocument();
+    expect(screen.queryByText("未承認の下書き")).not.toBeInTheDocument();
   });
 });
 
-describe("（現状の記録）同じテーマの質問が2問あるときの表示。正式に反映する前に、表示の方法を決める", () => {
-  it("開始画面の「扱うテーマ」には、質問ごとにテーマ名を出すため、同じテーマ名が2回ずつ並ぶ", () => {
-    render(<ValuesDiagnosisV2 questions={DRAFT} />);
-    for (const label of ["人口減少・地域活性化", "防災", "教育・子育て"]) {
-      expect(screen.getAllByText(label), label).toHaveLength(2);
-    }
+describe("同じテーマの質問が2問あるとき（クイック版の3テーマ×2問）の表示", () => {
+  it("開始画面は、テーマ名を1回ずつ、質問の数とともに出し、説明の文は質問セットのテーマだけを挙げる（地域交通などを出さない）", () => {
+    render(<ValuesDiagnosisV2 questionSet={DRAFT_SET} />);
+    const chips = Array.from(document.querySelectorAll<HTMLElement>("[data-start-theme]"));
+    expect(chips.map((chip) => chip.dataset.startTheme)).toEqual([
+      "POPULATION_REVITALIZATION",
+      "DISASTER_PREVENTION",
+      "EDUCATION_CHILDCARE",
+    ]);
+    expect(chips.map((chip) => chip.textContent)).toEqual(DRAFT_THEME_LABELS.map((label) => `${label}（2問）`));
+    const lead = document.querySelector("[data-start-lead='true']");
+    expect(lead).toHaveTextContent("3つの地域課題（人口減少・地域活性化、防災、教育・子育て）について");
+    expect(lead?.textContent ?? "").not.toMatch(/交通|医療|経済/u);
+    expect(screen.getByText("6問・約2分")).toBeInTheDocument();
   });
 
-  it("結果画面の「この質問に答え直す」は、読み上げ名がテーマ名で区別されるため、同じテーマの2問で同じ名前になる", () => {
+  it("結果画面の「この質問に答え直す」は、読み上げ名に問番号を含み、6問とも別の名前になる", () => {
     start();
     answerAll(Array.from({ length: 6 }, () => "同程度"));
-    for (const label of ["人口減少・地域活性化", "防災", "教育・子育て"]) {
-      expect(screen.getAllByRole("button", { name: `この質問に答え直す（${label}）` }), label).toHaveLength(2);
+    const names = DRAFT.map((question, index) => `この質問に答え直す（${index + 1}問目・${question.themeLabel}）`);
+    for (const [index, name] of names.entries()) {
+      const question = DRAFT[index];
+      if (question === undefined) {
+        throw new Error("the draft is incomplete");
+      }
+      expect(within(mapItem(question.questionId)).getByRole("button", { name })).toBeInTheDocument();
     }
+    expect(new Set(names).size).toBe(6);
+
+    // 名前で選んだ2問目（同じテーマの2問目）から答え直すと、2問目に戻る
+    fireEvent.click(screen.getByRole("button", { name: "この質問に答え直す（2問目・人口減少・地域活性化）" }));
+    expect(screen.getByText(/6問中/u)).toHaveTextContent("6問中 2問目");
+    expect(screen.getByText(DRAFT[1]?.situation ?? "")).toBeInTheDocument();
+  });
+
+  it("政策比較へのリンクは分野ごとに1つで、その分野の最初の質問にだけ出し、説明の文は実際の分野の数を書く", () => {
+    start(DRAFT_SET, { policyLinks: true });
+    answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "skip", "Aをやや重視"]);
+
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[data-policy-link]"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/comparison?theme=POPULATION_REVITALIZATION",
+      "/comparison?theme=DISASTER_PREVENTION",
+      "/comparison?theme=EDUCATION_CHILDCARE",
+    ]);
+    expect(screen.getAllByRole("link", { name: /^この分野の政策を見る/u }).map((link) => link.textContent)).toEqual(
+      DRAFT_THEME_LABELS.map((label) => `この分野の政策を見る（${label}）`),
+    );
+    DRAFT.forEach((question, index) => {
+      const inItem = within(mapItem(question.questionId)).queryAllByRole("link", { name: /^この分野の政策を見る/u });
+      // 各テーマの1問目（0、2、4番目）にだけリンクがある。スキップした質問でも、回答によらず同じ
+      expect(inItem, question.questionId).toHaveLength(index % 2 === 0 ? 1 : 0);
+    });
+    const note = document.querySelector("[data-policy-links-note='true']");
+    expect(note).toHaveTextContent("3つの分野を、回答に関係なく同じ順番・同じ形で並べています。");
+    expect(note).toHaveTextContent("同じ分野の質問が2問以上あるときは、その分野の最初の質問にだけリンクを出します。");
+    expect(note).toHaveTextContent("政策比較のデータは架空です。");
+    expect(note?.textContent ?? "").not.toContain("6つの分野");
   });
 });

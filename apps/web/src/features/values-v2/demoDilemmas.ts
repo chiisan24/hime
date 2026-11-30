@@ -2,7 +2,7 @@ import type { TradeoffCode } from "../values/contractTypes.js";
 import type { UiDilemmaQuestion, UiValueAxis } from "./uiTypes.js";
 
 /*
- * 地域課題ジレンマ診断（v2）の UI 専用の仮データ。すべて架空のデモ用。
+ * 地域価値観診断（v2）の UI 専用の仮データ。すべて架空のデモ用（質問セットの DEMO。questionSets.ts）。
  *
  * - 質問は「価値観診断 再設計の仕様提案（地域課題ジレンマ方式・C案）」§3.2 の6問をそのまま使う。
  *   提示順は、テーマ定義順（地域交通 → 教育・子育て → 地域経済・雇用 → 医療・福祉 → 防災 → 人口減少・地域活性化）。

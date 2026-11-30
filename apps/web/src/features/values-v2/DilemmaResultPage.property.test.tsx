@@ -112,7 +112,13 @@ function checkResultPage(answers: DilemmaAnswers) {
   const results: readonly UiAxisResult[] = computed.values;
 
   const view = render(
-    <DilemmaResultPage answers={answers} isDemo onEdit={() => undefined} onRestart={() => undefined} questions={DEMO_DILEMMAS} />,
+    <DilemmaResultPage
+      answers={answers}
+      onEdit={() => undefined}
+      onRestart={() => undefined}
+      questions={DEMO_DILEMMAS}
+      setStatus="DEMO"
+    />,
   );
   try {
     const page = within(view.container);

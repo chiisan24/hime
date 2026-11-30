@@ -1,19 +1,21 @@
 import type { ThemeId } from "../../values/contractTypes.js";
+import type { UiQuestionSet } from "../questionSets.js";
 import type { UiDilemmaQuestion } from "../uiTypes.js";
 
 /*
  * 【未承認の下書き】地域課題に基づく v2 の質問（B案: 既存の6軸と計算を保ち、クイック版の3テーマに2問ずつ）。
  *
- * - 画面からは読み込まない。/values/v2 の質問（demoDilemmas.ts の DEMO_DILEMMAS）を置き換えない。
- *   使うのは、このフォルダの2つのテストだけ。正式な反映は、質問の文面と考え方A・Bの区分（A5）、
- *   6軸との対応と計算仕様（A6）の承認の後に決める。
+ * - 公開の画面（/values と /values/v2）からは読み込まない。公開の画面の質問（questionSets.ts の PUBLIC_QUESTION_SET。
+ *   今は DEMO）を置き換えない。使うのはテストと、ローカル専用のプレビュー（values-v2-preview.html#regional-draft）だけ。
+ *   正式な反映は、質問の文面と考え方A・Bの区分（A5）、6軸との対応と計算仕様（A6）、中立性の語の一覧と検査の結果（A7）の
+ *   承認の後に、承認の記録をつけた APPROVED のセットとして行う。
  * - 作成は Kiro（AI）。2026-11-30。AIによる偏り確認と、人による確認と承認は済んでいない。
  * - 状況文と考え方の文には、事実、数値、調査年、実在の地名を書かない。事実は、検証済みの事実項目をもとにした
  *   課題カードで別に示す（質問は価値の判断だけをたずねる）。
  * - 各軸は2問に現れ、1回はA側、1回はB側になる（既存の計算の前提）。軸の対応は次のとおりで、
  *   公共基盤の充実 → 公平性 → 将来への投資 → 暮らしの安定 → 個人の可能性 → 地域のつながり → 公共基盤の充実
  *   の順に、各問の考え方A → 考え方B がつながる。
- * - isDemo は true のまま。検証済みの事実も承認もないため、「デモ用の架空データです」の表示を外さない。
+ * - isDemo は true のまま。検証済みの事実も承認もないため、画面には下書きであること（QUESTION_SET_LABELS の DRAFT）を出す。
  *
  * 記録: .kiro/specs/regional-values-map/records/v2-regional-redesign.md
  */
@@ -81,3 +83,12 @@ export const DRAFT_REGIONAL_DILEMMAS: readonly UiDilemmaQuestion[] = [
     isDemo: true,
   },
 ];
+
+/** 下書き6問の質問セット（DRAFT）。公開の画面では使えない（questionSets.ts の publicationIssuesOf が断る） */
+export const REGIONAL_DRAFT_QUESTION_SET: UiQuestionSet = {
+  setId: "regional-quick-draft",
+  status: "DRAFT",
+  label: "地域課題に基づく6問（クイック版の3テーマに2問ずつ。未承認の下書き）",
+  questions: DRAFT_REGIONAL_DILEMMAS,
+  approvals: [],
+};

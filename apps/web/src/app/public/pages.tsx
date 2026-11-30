@@ -6,7 +6,6 @@ import {
   Compass,
   Eye,
   FileText,
-  Radar,
   Scale,
   UserRound,
   Users,
@@ -19,6 +18,7 @@ import { PAST_ELECTION } from "#past-election";
 import type { MockCandidate } from "../../data/mock/types.js";
 import type { CandidateSummary } from "../../data/types.js";
 import { NEUTRALITY_PENDING_LABEL } from "../../features/values-v2/components/ProvisionalAxesNotice.js";
+import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "../../features/values-v2/questionSets.js";
 import { formatJapaneseDate } from "../../services/dateLabel.js";
 import {
   candidateDetailPath,
@@ -755,15 +755,23 @@ function CandidateSubLinks({ links }: Readonly<{ links: readonly FeatureLink[] }
   );
 }
 
-/** 価値観診断の入口（/values）。選挙に依存しない機能のため、メインメニューの一覧には入れず上に置く */
+/**
+ * 地域価値観診断の入口（/values）。v2 を基盤に統合した、ただ1つの価値観診断の入口
+ * （2026-11-30。v1 の入口カードと v2 のデモの入口カードを1枚にした。regional-values-map の records/values-diagnosis-integration.md）。
+ * 選挙に依存しない機能のため、メインメニューの一覧には入れず上に置く。共通ナビゲーションにも足さない。
+ * 公開の画面の質問セット（PUBLIC_QUESTION_SET）が架空のデモのあいだは「デモ版」を、承認の前は「中立性の点検前」を出す。
+ */
 const VALUES_DIAGNOSIS_PATH = "/values";
 
 function ValuesEntryCard() {
   const headingId = useId();
+  const setStatus = PUBLIC_QUESTION_SET.status;
+  const setBadge = QUESTION_SET_LABELS[setStatus].badge;
   return (
     <section
       aria-labelledby={headingId}
       className="rounded-[var(--radius-card)] border-2 border-primary bg-primary-light p-4 shadow-[var(--shadow-card)] sm:p-6"
+      data-values-entry="true"
     >
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-start gap-3">
@@ -774,11 +782,16 @@ function ValuesEntryCard() {
             <Compass className="size-6" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg font-black text-primary-dark sm:text-xl" id={headingId}>
-              価値観診断をはじめる
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-black text-primary-dark sm:text-xl" id={headingId}>
+                地域価値観診断をはじめる
+              </h2>
+              {setBadge === null ? null : <Badge>{setBadge}</Badge>}
+              {setStatus === "APPROVED" ? null : <Badge>{NEUTRALITY_PENDING_LABEL}</Badge>}
+            </div>
             <p className="mt-1 text-sm leading-6 text-ink">
-              愛媛の地域課題について答えて、自分が大切にしていることを整理しよう。
+              愛媛の地域課題について、両立が難しい2つの考え方を比べて答え、6つの考え方の傾きを六角形の価値観レーダーで振り返ります。
+              {setStatus === "DEMO" ? "質問は架空のデモ用です。" : null}
             </p>
           </div>
         </div>
@@ -788,54 +801,6 @@ function ValuesEntryCard() {
         >
           診断をはじめる
           <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-        </AppLink>
-      </div>
-    </section>
-  );
-}
-
-/**
- * 地域課題ジレンマ診断（v2）のデモの入口（/values/v2）。一次審査で六角形の価値観レーダーを見られるようにする。
- * v1 の入口（/values）とは別のカードにし、架空のデモ用の質問であることと、中立性の点検前であることを出す。
- * メインメニューの一覧には入れず、共通ナビゲーションにも足さない。
- */
-const VALUES_V2_DEMO_PATH = "/values/v2";
-
-function ValuesV2DemoCard() {
-  const headingId = useId();
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[var(--shadow-card)] sm:p-5"
-      data-values-v2-demo="true"
-    >
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary"
-          >
-            <Radar className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-black text-primary-dark sm:text-lg" id={headingId}>
-                地域課題ジレンマ診断（試作）
-              </h2>
-              <Badge>デモ版</Badge>
-              <Badge>{NEUTRALITY_PENDING_LABEL}</Badge>
-            </div>
-            <p className="mt-1 text-sm leading-6 text-ink">
-              2つの考え方を比べて答え、6つの考え方を比べたときの傾きを、六角形の価値観レーダーで振り返ります。質問は架空のデモ用です。
-            </p>
-          </div>
-        </div>
-        <AppLink
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border-2 border-primary bg-white px-5 py-2.5 text-sm font-bold text-primary-dark transition hover:bg-primary-light"
-          to={VALUES_V2_DEMO_PATH}
-        >
-          ジレンマ診断の試作版を見る
-          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
         </AppLink>
       </div>
     </section>
@@ -874,11 +839,8 @@ export function VisitorHomePage() {
         </div>
       </section>
 
-      {/* 価値観診断の入口：主要機能のメニューより上に置く */}
+      {/* 地域価値観診断の入口（ただ1つの価値観診断）：主要機能のメニューより上に置く */}
       <ValuesEntryCard />
-
-      {/* 地域課題ジレンマ診断（v2）のデモの入口：v1 の入口の下に、別のカードとして置く */}
-      <ValuesV2DemoCard />
 
       {/* モックデータを表示するときは、そのことを明示する（モックデータが1ページ分もないときは出さない） */}
       {mockProvided ? <MockDataNotice /> : null}

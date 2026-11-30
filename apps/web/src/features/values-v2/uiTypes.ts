@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Level, ThemeId, TradeoffCode } from "../values/contractTypes.js";
 
 /*
- * 地域課題ジレンマ診断（v2）の画面専用の仮の型。
+ * 地域価値観診断（v2）の画面専用の仮の型。
  *
  * 【正式な契約ではない】共同開発者の v2 の契約（DilemmaQuestion、ValueAxisDef、ValuesProfile、
  * generateValuesProfile）はまだ実装されていない。正式な契約ができたら、この型を置き換える。

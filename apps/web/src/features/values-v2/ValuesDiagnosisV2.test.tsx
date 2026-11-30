@@ -4,11 +4,12 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import "../../../../../tests/harness/react-renderer.js";
 import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
+import { DEMO_QUESTION_SET } from "./questionSets.js";
 import type { DilemmaAnswers, UiAxisAnalyzer, UiAxisDisplayValue, UiPolicyLinkRenderer } from "./uiTypes.js";
 import { ValuesDiagnosisV2 } from "./ValuesDiagnosisV2.js";
 
 /*
- * 地域課題ジレンマ診断（v2）の主な操作の確認。
+ * 地域価値観診断（v2）の主な操作の確認。質問は既定の公開の質問セット（A5〜A7 の承認までは架空の DEMO）。
  */
 
 beforeAll(() => {
@@ -76,10 +77,10 @@ function mapItem(questionId: string): HTMLElement {
   return item;
 }
 
-describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
+describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   it("開始画面に問数とデモ用の架空データの表示を出す", () => {
     render(<ValuesDiagnosisV2 />);
-    expect(heading()).toHaveTextContent("地域課題ジレンマ診断");
+    expect(heading()).toHaveTextContent("地域価値観診断");
     expect(screen.getByText("6問・約2分")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("デモ用の架空データです");
   });
@@ -628,7 +629,7 @@ describe("ValuesDiagnosisV2（地域課題ジレンマ診断）", () => {
     }
     // 考え方AとBが同じ軸の質問（誤り）
     const broken = [{ ...first, optionB: { ...first.optionB, valueAxisId: first.optionA.valueAxisId } }, ...rest];
-    render(<ValuesDiagnosisV2 questions={broken} />);
+    render(<ValuesDiagnosisV2 questionSet={{ ...DEMO_QUESTION_SET, questions: broken }} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     answerAll(Array.from({ length: 6 }, () => "同程度"));
     const radar = screen.getByRole("region", { name: "価値観レーダー" });

@@ -46,10 +46,8 @@ describe("split public and analyst page modules", () => {
       .map((link) => link.getAttribute("href"));
 
     expect(destinations).toEqual([
-      // 価値観診断の入口カード（regional-values-map tasks.md 14 の案Bの承認記録）
+      // 地域価値観診断の入口カード（ただ1つの価値観診断の入口。v1 と v2 の2枚のカードを1枚にした）
       "/values",
-      // 地域課題ジレンマ診断（v2）のデモの入口カード
-      "/values/v2",
       "/schedule",
       "/candidates",
       "/candidates/nakamura-tokihiro",

@@ -131,7 +131,7 @@ describe("利用者向け画面（visitor）", () => {
     renderWithRouter(<VisitorRoutes />, { initialEntries: ["/"] });
 
     expect(screen.getByRole("heading", { level: 1, name: "えひめ投票ナビ" })).toBeInTheDocument();
-    const card = screen.getByRole("region", { name: "価値観診断をはじめる" });
+    const card = screen.getByRole("region", { name: "地域価値観診断をはじめる" });
     expect(within(card).getByRole("link", { name: "診断をはじめる" })).toHaveAttribute(
       "href",
       "/values",
@@ -180,10 +180,10 @@ describe("利用者向け画面（visitor）", () => {
     expectNoPastElectionData();
   });
 
-  it("価値観診断（/values）は、これまでどおり使える", () => {
+  it("価値観診断（/values。v2 を基盤に統合した地域価値観診断）は、これまでどおり使える", () => {
     renderWithRouter(<VisitorRoutes />, { initialEntries: ["/values"] });
 
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "地域価値観診断" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /診断をはじめる/u })).toBeInTheDocument();
     expectNoPastElectionData();
   });
@@ -193,7 +193,7 @@ describe("利用者向け画面（visitor）", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "診断をはじめる" }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "地域価値観診断" })).toBeInTheDocument();
   });
 
   it("空状態のページからも、価値観診断の画面へ進める", () => {
@@ -201,7 +201,7 @@ describe("利用者向け画面（visitor）", () => {
 
     fireEvent.click(screen.getByRole("link", { name: /価値観診断をはじめる/u }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "価値観マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "地域価値観診断" })).toBeInTheDocument();
   });
 });
 
