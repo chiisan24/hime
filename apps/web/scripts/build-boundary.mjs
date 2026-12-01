@@ -65,6 +65,8 @@ const PUBLIC_ROUTE_PATHS = Object.freeze([
   "/candidates",
   "/candidates/:candidateId",
   "/comparison",
+  // テーマ指定つきの政策比較（診断の結果画面から移る行き先。useParams で読むだけで、クエリは読まない）
+  "/comparison/:themeId",
   "/venue",
   // 地域価値観診断（v2 を基盤に統合した正式な入口。regional-values-map の records/values-diagnosis-integration.md）
   "/values",

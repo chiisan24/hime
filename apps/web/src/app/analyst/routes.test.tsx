@@ -39,6 +39,7 @@ const REMAINING_PUBLIC_ROUTE_PATHS = [
   "/candidates",
   "/candidates/:candidateId",
   "/comparison",
+  "/comparison/:themeId",
   "/venue",
   // 地域価値観診断（v2 を基盤に統合）。/values が正式な入口、/values/v2 は同じ画面の互換ルート
   "/values",
@@ -53,6 +54,7 @@ const ELECTION_INDEPENDENT_PATHS: ReadonlySet<string> = new Set(["/values", "/va
 
 const SAMPLE_PATH_PARAMETERS: Readonly<Record<string, string>> = {
   candidateId: "nakamura-tokihiro",
+  themeId: "TRANSPORT",
   runId: "run-example",
   artifactId: "artifact-example",
 };

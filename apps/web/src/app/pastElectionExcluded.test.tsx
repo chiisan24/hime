@@ -22,6 +22,9 @@ import { AppRoutes as VisitorRoutes } from "./visitor/routes.js";
  */
 vi.mock("../data/electionDataSource.js", () => ({ ELECTION_DATA_SOURCE: "PAST_REAL" }));
 vi.mock("#past-election", () => import("./public/pastElectionExcluded.js"));
+// モックデータが未提供の状態にする。このファイルは「過去の選挙が入らないこと」を確かめるもので、
+// 出荷時のデモデータ（架空の知事選挙。electionDemoData.test.tsx で確認する）には依存しない
+vi.mock("../data/mock/electionMockData.js", () => ({ ELECTION_MOCK_DATA: {} }));
 
 const PAST_ELECTION_DATA = /2022|令和4年|第20回|中村|林紀子|nakamura|hayashi|過去選挙|実資料/iu;
 const ELECTION_PAGES = [
