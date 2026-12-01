@@ -170,7 +170,7 @@ export type UiAxisTrace = Readonly<{
  * 関数を渡さないときは、結果画面にリンクを出さない（開発用プレビューと、ルーターなしのテストはこの状態）。
  */
 export type UiPolicyLinkRenderArgs = Readonly<{
-  /** 診断のテーマ。行き先（/comparison?theme=…）の値に使う */
+  /** 診断のテーマ。行き先（/comparison/<テーマID>）の値に使う */
   themeId: ThemeId;
   /** 画面の見た目（既存のボタンと同じクラス）。リンクにそのまま付ける */
   className: string;

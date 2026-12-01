@@ -47,7 +47,7 @@ const PUBLIC_NAV_ITEMS = [
   { to: "/", label: "ホーム", end: true, icon: Home },
   { to: "/schedule", label: "選挙日程", end: true, icon: CalendarDays },
   { to: "/candidates", label: "候補者", end: false, icon: Users },
-  { to: "/comparison", label: "政策比較", end: true, icon: Scale },
+  { to: "/comparison", label: "政策比較", end: false, icon: Scale },
   { to: "/venue", label: "会場閲覧", end: true, icon: Eye },
 ] as const;
 

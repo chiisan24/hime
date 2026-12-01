@@ -19,6 +19,8 @@ const PUBLIC_ROUTE_CASES = [
   { path: "/candidates", heading: "候補者一覧" },
   { path: "/candidates/nakamura-tokihiro", heading: "候補者詳細" },
   { path: "/comparison", heading: "政策比較" },
+  // テーマ指定つきの政策比較（診断の6テーマ。テーマIDはパスで渡す）
+  { path: "/comparison/TRANSPORT", heading: "政策比較" },
   { path: "/venue", heading: "会場閲覧" },
 ] as const;
 
@@ -66,6 +68,7 @@ describe("Visitor route contract matrix", () => {
         kind: "PUBLIC",
       },
       { path: "/comparison", heading: "政策比較", kind: "PUBLIC" },
+      { path: "/comparison/:themeId", heading: "政策比較", kind: "PUBLIC" },
       { path: "/venue", heading: "会場閲覧", kind: "PUBLIC" },
       // 地域価値観診断（v2 を基盤に統合）。/values が正式な入口、/values/v2 は同じ画面の互換ルート
       { path: "/values", heading: "地域価値観診断", kind: "PUBLIC" },

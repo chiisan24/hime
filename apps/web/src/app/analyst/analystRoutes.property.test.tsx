@@ -28,6 +28,7 @@ import {
   CandidateDetailPage,
   CandidatesPage,
   ComparisonPage,
+  ComparisonThemePage,
   SchedulePage,
   VenuePage,
 } from "../public/pages.js";
@@ -83,6 +84,7 @@ const PAGE_BY_CONTRACT_PATH = {
   "/candidates": CandidatesPage,
   "/candidates/:candidateId": CandidateDetailPage,
   "/comparison": ComparisonPage,
+  "/comparison/:themeId": ComparisonThemePage,
   "/venue": VenuePage,
   // 地域価値観診断（v2 を基盤に統合。regional-values-map tasks.md 14 の案Bの承認記録の /values）
   "/values": ValuesDiagnosisV2,

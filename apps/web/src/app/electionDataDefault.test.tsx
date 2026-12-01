@@ -1,22 +1,26 @@
 // @vitest-environment jsdom
 
 import { fireEvent, screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { renderWithRouter } from "../../../../tests/harness/react-renderer.js";
 import { ELECTION_DATA_SOURCE } from "../data/electionDataSource.js";
-import { ELECTION_MOCK_DATA } from "../data/mock/electionMockData.js";
 import { AppRoutes as AnalystRoutes } from "./analyst/routes.js";
 import { AppRoutes as VisitorRoutes } from "./visitor/routes.js";
 
 /*
- * 出荷時の設定（モックデータ・未提供）での表示を確認する。
- * このファイルはデータの設定を差し替えない。設定が変わったときにも、この表示が崩れないことを守る。
+ * モックデータが未提供のとき（空）の表示を確認する。
+ * 出荷時のデモデータは架空の知事選挙で入っている（electionDemoData.test.tsx で確認する）。このファイルは、
+ * 空状態の表示が崩れないことを守るため、モックデータの中身だけを空に差し替える（設定は出荷時のまま MOCK）。
+ * 以前は、出荷時のデータが空であることを前提に、差し替えずに確認していた。確認する内容は変えていない。
  * - 過去の選挙（2022年）のデータが、どの画面にも出ない（URLを直接開いた場合を含む）。
  * - 選挙関連ページは、既存のデザイン（カードの構成）のまま「開発中」の空状態を表示し、
  *   ナビゲーションとホームの入口にも残る（一次審査のデモで画面を確認できるようにするため）。
  * - 価値観診断の入口と画面は、これまでどおり使える。
  */
+
+// モックデータが未提供の状態にする（出荷時のデモデータには依存しない）
+vi.mock("../data/mock/electionMockData.js", () => ({ ELECTION_MOCK_DATA: {} }));
 
 const PAST_ELECTION_DATA = /2022|令和4年|第20回|中村|林紀子|nakamura|hayashi|過去選挙|実資料/iu;
 const ELECTION_PAGES = [
@@ -50,8 +54,9 @@ function expectNoPastElectionData() {
   expect(document.querySelectorAll("[data-kind]")).toHaveLength(0);
 }
 
-describe("出荷時の設定", () => {
-  it("モックデータを使い、モックデータは未提供である", () => {
+describe("モックデータが未提供のときの設定", () => {
+  it("データの種類は MOCK のままで、モックデータだけを空にしている", async () => {
+    const { ELECTION_MOCK_DATA } = await import("../data/mock/electionMockData.js");
     expect(ELECTION_DATA_SOURCE).toBe("MOCK");
     expect(ELECTION_MOCK_DATA).toEqual({});
   });

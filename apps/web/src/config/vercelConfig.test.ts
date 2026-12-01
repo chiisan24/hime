@@ -56,6 +56,7 @@ describe("Vercel の SPA フォールバック設定", () => {
       "/candidates",
       "/candidates/nakamura-tokihiro",
       "/comparison",
+      "/comparison/TRANSPORT",
       "/venue",
       "/not-a-p0-route",
     ]) {

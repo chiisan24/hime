@@ -264,8 +264,8 @@ describe("ホーム画面の地域価値観診断の入口（1枚）", () => {
 
 /*
  * 診断結果から政策比較へのリンク（PR #22）。リンクは、ルートを組み立てる側（visitor・analyst の routes.tsx）が AppLink で作って渡す。
- * 行き先は /comparison?theme=（診断の ThemeId）。政策比較画面が ?theme= を読む処理は別の担当の実装で、
- * ここで確かめるのは、リンクの行き先と、押すと政策比較の画面（/comparison）へ移ること。
+ * 行き先は /comparison/<ThemeId>（診断の ThemeId を、パスの一部として渡す）。政策比較画面側で、そのテーマを最初に選ぶ処理は electionDemoData.test.tsx で確かめる。
+ * ここで確かめるのは、リンクの行き先と、押すと政策比較の画面へ移ること。
  * 統合の後は、正式な入口の /values にも、互換ルートの /values/v2 と同じリンクを出す。
  */
 const POLICY_THEME_LINKS = [
@@ -303,7 +303,7 @@ describe("診断結果から政策比較へのリンク", () => {
     const links = screen.getAllByRole("link", { name: /^この分野の政策を見る/u });
     expect(links).toHaveLength(6);
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
-      POLICY_THEME_LINKS.map(([themeId]) => `/comparison?theme=${themeId}`),
+      POLICY_THEME_LINKS.map(([themeId]) => `/comparison/${themeId}`),
     );
     POLICY_THEME_LINKS.forEach(([, label], index) => {
       expect(links[index]).toHaveAccessibleName(`この分野の政策を見る（${label}）`);
@@ -328,7 +328,7 @@ describe("診断結果から政策比較へのリンク", () => {
     expect(shapes[1]).toEqual(shapes[0]);
   });
 
-  it.each(MODE_PATHS)("$mode モードの $path: リンクを押すと、政策比較の画面（/comparison）へ移る", ({ path, Routes }) => {
+  it.each(MODE_PATHS)("$mode モードの $path: リンクを押すと、政策比較の画面（/comparison/<ThemeId>）へ移る", ({ path, Routes }) => {
     renderWithRouter(<Routes />, { initialEntries: [path] });
     answerAllQuestions(Array.from({ length: 6 }, () => "同程度"));
 
@@ -342,7 +342,7 @@ describe("診断結果から政策比較へのリンク", () => {
     expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     expect(screen.queryByRole("link", { name: /この分野の政策を見る/u })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").includes("theme="))).toEqual(
+    expect(screen.queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").startsWith("/comparison/"))).toEqual(
       [],
     );
   });

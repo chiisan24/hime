@@ -7,6 +7,7 @@ import {
   CandidateDetailPage,
   CandidatesPage,
   ComparisonPage,
+  ComparisonThemePage,
   NotFoundPage,
   SchedulePage,
   VenuePage,
@@ -22,6 +23,8 @@ export function AppRoutes() {
         <Route path="candidates" element={<CandidatesPage />} />
         <Route path="candidates/:candidateId" element={<CandidateDetailPage />} />
         <Route path="comparison" element={<ComparisonPage />} />
+        {/* テーマ指定つきの政策比較。診断の結果画面の「この分野の政策を見る」の行き先（/comparison/<テーマID>） */}
+        <Route path="comparison/:themeId" element={<ComparisonThemePage />} />
         <Route path="venue" element={<VenuePage />} />
         {/* 地域価値観診断（v2 を基盤に統合）。/values が正式な入口で、/values/v2 は同じ画面の互換ルート */}
         <Route

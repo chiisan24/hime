@@ -39,6 +39,7 @@ import {
   CandidateDetailPage,
   CandidatesPage,
   ComparisonPage,
+  ComparisonThemePage,
   NotFoundPage,
   SchedulePage,
   VenuePage,
@@ -152,6 +153,14 @@ const PUBLIC_ROUTE_SPECS: readonly AvailableRouteSpec[] = [
     template: "/comparison",
     heading: "政策比較",
     pageByMode: samePage(ComparisonPage),
+    currentNavHref: "/comparison",
+    terminalStates: ["NOT_READY"],
+  },
+  {
+    category: "PUBLIC",
+    template: "/comparison/:themeId",
+    heading: "政策比較",
+    pageByMode: samePage(ComparisonThemePage),
     currentNavHref: "/comparison",
     terminalStates: ["NOT_READY"],
   },
@@ -577,6 +586,7 @@ describe("Property 6: preserved shell and route safety contracts", () => {
 
 const MOUNTED_PATH_PARAMETERS: Readonly<Record<string, string>> = {
   candidateId: "nakamura-tokihiro",
+  themeId: "TRANSPORT",
   runId: "run-example",
   artifactId: "artifact-example",
 };

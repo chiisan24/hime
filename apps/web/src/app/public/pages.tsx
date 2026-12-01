@@ -11,11 +11,12 @@ import {
   Users,
 } from "lucide-react";
 import { useId, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { PAST_ELECTION } from "#past-election";
 
-import type { MockCandidate } from "../../data/mock/types.js";
+import type { MockCandidate, MockComparisonEntry, MockSource } from "../../data/mock/types.js";
+import { comparisonPathOfTheme, policyThemeIdOfLabel } from "../../data/policyThemes.js";
 import type { CandidateSummary } from "../../data/types.js";
 import { NEUTRALITY_PENDING_LABEL } from "../../features/values-v2/components/ProvisionalAxesNotice.js";
 import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "../../features/values-v2/questionSets.js";
@@ -29,6 +30,7 @@ import {
   listActiveCandidates,
   type ElectionPageId,
 } from "../../services/electionData.js";
+import { resolveInitialTheme } from "../../services/comparisonTheme.js";
 import { ELECTION_PHASE_LABELS, electionPhaseAt } from "../../services/electionPhase.js";
 import { AiContent } from "../../shared/ui/AiContent.js";
 import { Badge } from "../../shared/ui/Badge.js";
@@ -115,6 +117,17 @@ const DEMO_DATA_NONE_VALUE = "なし（デモ用データ）";
 const MOCK_ORDER_NOTICE =
   "並び順について：デモ用データの並びのまま表示しています。優劣を表すものではありません。";
 const MOCK_THEME_MISSING_REASON = "このテーマの情報は提供されていません。";
+/** 架空のデモ用データ（dataKind が FICTIONAL_DEMO）を表示しているときの表示。実在の選挙と誤認されないようにする */
+const FICTIONAL_DATA_NOTICE =
+  "この画面の選挙・候補者・政策・資料は、すべて架空です。実在の選挙や人物、団体、資料とは関係がありません。";
+/** 架空の資料に付ける表示 */
+const FICTIONAL_SOURCE_LABEL = "架空の資料";
+/** 架空の出典の説明。公式の出典ではないことを明示する */
+const FICTIONAL_SOURCE_VALUE = "このデモのために作った架空の資料です。実在の資料や公式の出典ではありません。";
+/** 資料に書かれていない項目の表示（推測で補わない。「開発中」とは別の意味） */
+const NOT_STATED_VALUE = "記載なし";
+/** 自動の検査と人の確認の状態。デモ用の固定データには、どちらも行っていない */
+const DEMO_PROCESS_STATE_VALUE = "デモ用の固定データです（AIによる抽出と人の確認は行っていません）";
 
 const ELECTION_PAGE_IDS: readonly ElectionPageId[] = ["schedule", "candidates", "comparison", "venue"];
 
@@ -125,11 +138,17 @@ function hasAnyMockElectionPage(): boolean {
 
 /** モックデータで表示していることを示す。モックデータを表示する画面には必ず置く */
 function MockDataNotice() {
+  const isFictional = getMockElectionData().dataKind === "FICTIONAL_DEMO";
   return (
-    <div data-mock-data-notice="true">
+    <div className="flex flex-col gap-2" data-mock-data-notice="true">
       <NoticeBar>
         モックデータ（試作用の仮データ）で表示しています。公式の情報ではありません。
       </NoticeBar>
+      {isFictional ? (
+        <div data-fictional-data-notice="true">
+          <NoticeBar>{FICTIONAL_DATA_NOTICE}</NoticeBar>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -188,6 +207,20 @@ function MockSourceCard() {
         ]}
       />
     </SectionCard>
+  );
+}
+
+/** 出典の資料の名前の一覧。どの資料にも「架空の資料」と示す（実在の公式資料と誤認させない） */
+function MockSourceTitles({ sources }: Readonly<{ sources: readonly MockSource[] }>) {
+  return (
+    <ul className="grid gap-1.5" data-mock-sources="true" role="list">
+      {sources.map((source) => (
+        <li className="flex flex-wrap items-center gap-2" key={source.sourceId}>
+          <Badge>{FICTIONAL_SOURCE_LABEL}</Badge>
+          <span>{source.title}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -378,9 +411,21 @@ function MockCandidatesPage() {
 /** 候補者詳細。構成は PastCandidateDetailPage と同じ（写真の枠・氏名・基本情報・政策・資料と出典） */
 function MockCandidateDetailPage() {
   const { candidateId } = useParams<{ candidateId: string }>();
-  const candidates = getMockElectionData().candidates ?? [];
+  const data = getMockElectionData();
+  const candidates = data.candidates ?? [];
   const candidate = candidates.find((entry) => entry.candidateId === candidateId);
   const provided = candidates.length > 0;
+  // この候補者の政策（テーマ定義の順）と、使った出典。提供された内容だけを出す
+  const themes = data.comparison?.themes ?? [];
+  const policies = themes.flatMap((theme): readonly MockComparisonEntry[] =>
+    (data.comparison?.entries ?? []).filter(
+      (policy) => policy.candidateId === candidateId && policy.theme === theme,
+    ),
+  );
+  const sourceIds = new Set(policies.flatMap((policy) => (policy.sourceId === undefined ? [] : [policy.sourceId])));
+  const sources = (data.sources ?? []).filter(
+    (source) => source.candidateId === candidateId && sourceIds.has(source.sourceId),
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -428,6 +473,20 @@ function MockCandidateDetailPage() {
                   ) : (
                     <p className="whitespace-pre-line leading-7 text-ink">{candidate.summary}</p>
                   )}
+                  {policies.length === 0 ? null : (
+                    <ul className="grid gap-3" data-candidate-policies="true" role="list">
+                      {policies.map((policy) => (
+                        <li
+                          className="rounded-lg bg-surface px-3 py-2"
+                          data-policy-theme={policy.theme}
+                          key={policy.theme}
+                        >
+                          <p className="text-sm font-bold text-primary-dark">{policy.theme}</p>
+                          <p className="mt-1 text-sm leading-6 text-ink">{policy.summary}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <AiContent state={AI_SUMMARY_STATE} />
                 </div>
               </SectionCard>
@@ -438,9 +497,12 @@ function MockCandidateDetailPage() {
                     {
                       label: "採用資料",
                       note: "政策を確かめるために使う公式の資料",
-                      value: DEMO_DATA_NONE_VALUE,
+                      value: sources.length === 0 ? DEMO_DATA_NONE_VALUE : <MockSourceTitles sources={sources} />,
                     },
-                    { label: "出典", value: DEMO_DATA_SOURCE_VALUE },
+                    {
+                      label: "出典",
+                      value: sources.length === 0 ? DEMO_DATA_SOURCE_VALUE : FICTIONAL_SOURCE_VALUE,
+                    },
                     { label: "最終更新日", value: DEMO_DATA_NONE_VALUE },
                   ]}
                 />
@@ -463,11 +525,57 @@ function MockCandidateDetailPage() {
   );
 }
 
-/** 政策比較の項目の一覧（PastComparisonPage と同じ項目と並び）。項目ごとの値はまだないので、開発中であることだけを示す */
-function MockComparisonFieldList() {
+/** 比較の項目のうち、資料の内容を書く項目の数（COMPARISON_FIELDS の先頭から。残りは出典と処理の状態） */
+const CONTENT_FIELD_COUNT = 7;
+
+/**
+ * 項目の値の表示。記載（entry）が項目を持つときは、書かれた内容を出し、書かれていない項目は「記載なし」と出す
+ * （推測で補わない）。記載がない、または項目を持たないときは、従来どおり「開発中」と出す。
+ *
+ * 項目名の文字列は、COMPARISON_FIELDS の一覧にだけ書く（ここでは位置で分ける）。
+ * 公開ビルドの境界検査が、その一覧に出典の項目（「根拠リンク」）があることを確かめるため。
+ */
+function comparisonFieldValue(
+  fieldIndex: number,
+  entry: MockComparisonEntry | undefined,
+  source: MockSource | undefined,
+) {
+  if (entry?.fields === undefined) {
+    return <Badge>{DEVELOPMENT_LABEL}</Badge>;
+  }
+
+  const field = COMPARISON_FIELDS[fieldIndex];
+  if (fieldIndex < CONTENT_FIELD_COUNT) {
+    const text = field === undefined ? undefined : (entry.fields as Readonly<Record<string, string | undefined>>)[field];
+    return text === undefined ? (
+      <Badge>{NOT_STATED_VALUE}</Badge>
+    ) : (
+      <span className="text-sm leading-6 text-ink">{text}</span>
+    );
+  }
+
+  // 内容の項目の次が出典、そのあとの2つが処理の状態（自動の検査と、人の確認）
+  if (fieldIndex === CONTENT_FIELD_COUNT) {
+    return source === undefined ? (
+      <Badge>{NOT_STATED_VALUE}</Badge>
+    ) : (
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge>{FICTIONAL_SOURCE_LABEL}</Badge>
+        <span className="text-sm text-ink">{source.title}</span>
+      </span>
+    );
+  }
+  return <span className="text-sm text-ink">{DEMO_PROCESS_STATE_VALUE}</span>;
+}
+
+/** 政策比較の項目の一覧（PastComparisonPage と同じ項目と並び）。値は、記載（entry）から取る */
+function MockComparisonFieldList({
+  entry,
+  source,
+}: Readonly<{ entry?: MockComparisonEntry | undefined; source?: MockSource | undefined }>) {
   return (
     <dl className="mt-3 divide-y divide-line">
-      {COMPARISON_FIELDS.map((field) => {
+      {COMPARISON_FIELDS.map((field, fieldIndex) => {
         const note = COMPARISON_FIELD_NOTES[field];
         return (
           <div className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-3" key={field}>
@@ -478,7 +586,7 @@ function MockComparisonFieldList() {
               )}
             </dt>
             <dd className="flex flex-wrap items-center gap-2">
-              <Badge>{DEVELOPMENT_LABEL}</Badge>
+              {comparisonFieldValue(fieldIndex, entry, source)}
             </dd>
           </div>
         );
@@ -491,11 +599,26 @@ function MockComparisonFieldList() {
  * 政策比較。構成は PastComparisonPage と同じ（比べるテーマの選択と、選んだテーマの候補者ごとのカード）。
  * 候補者は、モックデータの候補者の順に並べ、内容だけがある候補者IDを後ろに足す。
  */
-function MockComparisonPage() {
+function MockComparisonPage({ initialThemeId }: Readonly<{ initialThemeId?: unknown }>) {
   const data = getMockElectionData();
   const themes = data.comparison?.themes ?? [];
   const entries = data.comparison?.entries ?? [];
-  const [selectedTheme, setSelectedTheme] = useState<string>(themes[0] ?? "");
+  const sources = data.sources ?? [];
+  const navigate = useNavigate();
+  // 渡されたテーマIDは、選ぶテーマにだけ使う（候補者の並びや内容は変えない）。
+  // URL（/comparison/<テーマID>）が変わったときも、選ぶテーマが追従するよう、毎回、渡された値から決める
+  const initial = resolveInitialTheme(themes, initialThemeId);
+  // 画面の中で選んだテーマ。URLに指定がないとき（/comparison）は、これで表示を切り替える
+  const [pickedTheme, setPickedTheme] = useState<string | undefined>(undefined);
+  const selectedTheme = initial.status === "MATCHED" ? initial.selected : (pickedTheme ?? initial.selected);
+  const setSelectedTheme = (theme: string) => {
+    setPickedTheme(theme);
+    // 表示と URL を一致させる（再読み込み・共有・戻る操作で、同じテーマが開く）。対応するテーマIDがないテーマは、状態だけ変える
+    const themeId = policyThemeIdOfLabel(theme);
+    if (themeId !== undefined) {
+      navigate(comparisonPathOfTheme(themeId), { replace: true });
+    }
+  };
   const selectedThemeNameId = useId();
   const provided = themes.length > 0;
 
@@ -522,6 +645,23 @@ function MockComparisonPage() {
               比べるテーマ
             </h2>
             <ThemeSelector onSelect={setSelectedTheme} selected={selectedTheme} themes={themes} />
+            {initial.status === "NOT_PROVIDED" ? (
+              <p
+                className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm text-ink"
+                data-requested-theme-missing={initial.missingThemeLabel}
+              >
+                指定された「{initial.missingThemeLabel}」の比較は提供されていないため、最初のテーマを表示しています。ほかのテーマは上のボタンから選べます。
+              </p>
+            ) : null}
+            {initial.status === "UNKNOWN_ID" ? (
+              <p
+                className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm text-ink"
+                data-unknown-theme-id="true"
+                role="status"
+              >
+                指定されたテーマは見つかりませんでした。最初のテーマを表示しています。ほかのテーマは上のボタンから選べます。
+              </p>
+            ) : null}
           </section>
 
           {/* 選んだテーマの比較。region の名前はテーマ名にする */}
@@ -538,10 +678,11 @@ function MockComparisonPage() {
               <div className="mt-4 grid items-stretch gap-5 md:grid-cols-2">
                 {participants.map((candidate) => {
                   const headingId = `mock-comparison-${candidate.candidateId}-heading`;
-                  const summary = entries.find(
-                    (entry) =>
-                      entry.theme === selectedTheme && entry.candidateId === candidate.candidateId,
-                  )?.summary;
+                  const entry = entries.find(
+                    (item) =>
+                      item.theme === selectedTheme && item.candidateId === candidate.candidateId,
+                  );
+                  const source = sources.find((item) => item.sourceId === entry?.sourceId);
 
                   return (
                     <article
@@ -554,9 +695,9 @@ function MockComparisonPage() {
                         {candidate.name}
                       </h3>
                       <p className="mt-2 rounded-lg bg-surface px-3 py-2 text-sm text-ink">
-                        {summary ?? MOCK_THEME_MISSING_REASON}
+                        {entry?.summary ?? MOCK_THEME_MISSING_REASON}
                       </p>
-                      <MockComparisonFieldList />
+                      <MockComparisonFieldList entry={entry} source={source} />
                     </article>
                   );
                 })}
@@ -955,13 +1096,28 @@ export function CandidateDetailPage() {
   );
 }
 
-export function ComparisonPage() {
+/**
+ * 政策比較。initialThemeId は、選ぶテーマ（診断の結果から移るときなどのテーマID）。
+ * 省略すると先頭のテーマを選ぶ。URL からの受け取りは、ComparisonThemePage（/comparison/:themeId）が行う。
+ */
+export function ComparisonPage({ initialThemeId }: Readonly<{ initialThemeId?: unknown }> = {}) {
   const pastElection = getActivePastElection();
   return pastElection === null ? (
-    <MockComparisonPage />
+    <MockComparisonPage initialThemeId={initialThemeId} />
   ) : (
     <pastElection.ComparisonPage fieldNotes={COMPARISON_FIELD_NOTES} fields={COMPARISON_FIELDS} />
   );
+}
+
+/**
+ * 政策比較のテーマ指定つきの画面（/comparison/:themeId）。パスのテーマIDを読み、ComparisonPage に渡す。
+ * 読むのは useParams だけ（クエリ文字列、ハッシュ、保存領域は読まない）。値の検査は ComparisonPage の中で行い、
+ * 6つのテーマIDのどれでもない値は、案内を出して、最初のテーマを表示する（画面は壊れない）。
+ * 過去の選挙（2022年。分析者向けのビルドだけ）の画面は、テーマの指定を使わない（従来どおりの表示）。
+ */
+export function ComparisonThemePage() {
+  const { themeId } = useParams<{ themeId: string }>();
+  return <ComparisonPage initialThemeId={themeId} />;
 }
 
 export function VenuePage() {
