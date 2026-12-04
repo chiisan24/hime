@@ -110,7 +110,7 @@ describe("下書きの質問セット（DRAFT）を地域価値観診断の画�
       choose("同程度");
       fireEvent.click(nextButton());
     });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("あなたの地域課題マップ");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("あなたの価値観マップ");
   });
 
   it("全問「Aを強く重視」では、6軸とも2問から傾き0になり、傾き0の注記が出る。各軸に、A側とB側の質問が1問ずつ対応する", () => {

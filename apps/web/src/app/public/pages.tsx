@@ -141,14 +141,14 @@ function MockDataNotice() {
   const isFictional = getMockElectionData().dataKind === "FICTIONAL_DEMO";
   return (
     <div className="flex flex-col gap-2" data-mock-data-notice="true">
-      <NoticeBar>
-        モックデータ（試作用の仮データ）で表示しています。公式の情報ではありません。
-      </NoticeBar>
+      {/* 架空のデモデータのときは、「すべて架空」の注記が、仮のデータであることも伝えるので、1つにまとめる */}
       {isFictional ? (
         <div data-fictional-data-notice="true">
           <NoticeBar>{FICTIONAL_DATA_NOTICE}</NoticeBar>
         </div>
-      ) : null}
+      ) : (
+        <NoticeBar>デモ用の仮データで表示しています。公式の情報ではありません。</NoticeBar>
+      )}
     </div>
   );
 }
@@ -443,7 +443,7 @@ function MockCandidateDetailPage() {
           {candidate === undefined ? (
             provided ? (
               <StatusPanel className="" statusCode="no-data" title="この候補者の情報はありません">
-                <p>この候補者IDに対応する候補者はいません。一覧から選び直してください。</p>
+                <p>該当する候補者が見つかりませんでした。一覧から選び直してください。</p>
                 <AppLink className={`${SECONDARY_LINK_CLASS} mt-4`} to="/candidates">
                   候補者一覧を見る
                   <ChevronRight aria-hidden="true" className="size-4" />
@@ -506,9 +506,6 @@ function MockCandidateDetailPage() {
                     { label: "最終更新日", value: DEMO_DATA_NONE_VALUE },
                   ]}
                 />
-                <p className="mt-4 text-xs text-ink-soft">
-                  候補者ID: <code className="break-all">{candidate.candidateId}</code>
-                </p>
               </SectionCard>
 
               <div>
