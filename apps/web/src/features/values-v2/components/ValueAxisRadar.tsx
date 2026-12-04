@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import type { Level } from "../../values/contractTypes.js";
 import type { UiAxisDisplayValue, UiValueAxis } from "../uiTypes.js";
+import { Disclosure } from "./Disclosure.js";
 
 type ValueAxisRadarProps = Readonly<{
   /** 軸の順番（固定。値の大きい順に並べ替えない） */
@@ -12,6 +13,11 @@ type ValueAxisRadarProps = Readonly<{
    * 図と文に「サンプル表示」と出し、あなたの回答の分析結果ではないことを示す。
    */
   sample?: boolean;
+  /**
+   * 結果画面用の短い表示。図そのものは変えず、図の下の長い説明（RadarReadingNotes）と、軸ごとの文の一覧を、
+   * 短い一文と折りたたみ（図の内容を文章で見る）に置き換える。省略（false）のときの表示は、従来のまま。
+   */
+  compact?: boolean;
 }>;
 
 /*
@@ -167,7 +173,27 @@ function labelLayout(index: number, count: number, lineCount: number): LabelLayo
   return { x: point.x, anchor, nameYs, valueY };
 }
 
-export function ValueAxisRadar({ axes, values, sample = false }: ValueAxisRadarProps) {
+/** 図の読み方（図の下の説明）。従来の表示と、結果画面の「詳しい分析」で、同じ文を使う */
+const READING_NOTE_TEXT =
+  "6つの考え方を比べたときの傾きです。内側ほど「もう一方の考え方を選んだ」、外側ほど「この考え方を選んだ」を表します。全部の軸を外側にすることはできず、内側にあっても大切にしていないという意味ではありません。面積の大きさに意味はなく、順位でもありません。点線の軸は、根拠になる回答がないため分析できない軸です。";
+const LEVEL_ZERO_NOTE_TEXT =
+  "真ん中の六角形は傾き0です。傾き0は、この考え方の側を選んだ分と、もう一方の考え方を選んだ分が、差し引きで0になったことを表します（ある質問でこの考え方の側を強く選び、別の質問でもう一方の考え方を強く選んだ場合も、打ち消し合って0になります）。価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。";
+/** 短い表示（compact）の図の下の一文 */
+const COMPACT_CAPTION_TEXT =
+  "外側ほど「この考え方」を、内側ほど「もう一方の考え方」を選んだことを表します。順位や優劣ではありません。";
+const COMPACT_UNDETERMINED_TEXT = "点線の軸は、根拠になる回答がなく分析できない軸です。";
+
+/** 図の読み方の説明。結果画面の「詳しい分析」に置く（図の下には出さない） */
+export function RadarReadingNotes() {
+  return (
+    <div className="grid gap-2 text-sm leading-6 text-ink-soft">
+      <p>{READING_NOTE_TEXT}</p>
+      <p data-level-zero-note="true">{LEVEL_ZERO_NOTE_TEXT}</p>
+    </div>
+  );
+}
+
+export function ValueAxisRadar({ axes, values, sample = false, compact = false }: ValueAxisRadarProps) {
   const captionId = useId();
   const count = axes.length;
   if (count < 3) {
@@ -199,6 +225,17 @@ export function ValueAxisRadar({ axes, values, sample = false }: ValueAxisRadarP
   const imageLabel = sample
     ? `${SAMPLE_LABEL}の価値観レーダー（見本の値です。あなたの回答の分析結果ではありません）。${description}`
     : `価値観レーダー（6つの考え方を比べたときの傾き）。${description}`;
+
+  const axisDescriptions = (
+    <ul className={`${sample || compact ? "mt-1" : "mt-3"} grid gap-1.5 text-sm leading-6 text-ink`} role="list">
+      {entries.map((entry) => (
+        <li data-axis-description={entry.axis.axisId} key={entry.axis.axisId}>
+          <span className="font-bold text-primary-dark">{entry.axis.label}</span>：
+          {describeAxisValue(entry.value)}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <figure className="m-0" data-radar-mode={sample ? "sample" : "analysis"}>
@@ -340,26 +377,30 @@ export function ValueAxisRadar({ axes, values, sample = false }: ValueAxisRadarP
             {SAMPLE_LABEL}：見本の値で図の見方を示しています。あなたの回答の分析結果ではありません。
           </span>
         ) : null}
-        <span>
-          6つの考え方を比べたときの傾きです。内側ほど「もう一方の考え方を選んだ」、外側ほど「この考え方を選んだ」を表します。全部の軸を外側にすることはできず、内側にあっても大切にしていないという意味ではありません。面積の大きさに意味はなく、順位でもありません。点線の軸は、根拠になる回答がないため分析できない軸です。
-        </span>
-        <span data-level-zero-note="true">
-          真ん中の六角形は傾き0です。傾き0は、この考え方の側を選んだ分と、もう一方の考え方を選んだ分が、差し引きで0になったことを表します（ある質問でこの考え方の側を強く選び、別の質問でもう一方の考え方を強く選んだ場合も、打ち消し合って0になります）。価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。
-        </span>
+        {compact ? (
+          <>
+            <span>{COMPACT_CAPTION_TEXT}</span>
+            {allDetermined ? null : <span data-undetermined-note="true">{COMPACT_UNDETERMINED_TEXT}</span>}
+          </>
+        ) : (
+          <>
+            <span>{READING_NOTE_TEXT}</span>
+            <span data-level-zero-note="true">{LEVEL_ZERO_NOTE_TEXT}</span>
+          </>
+        )}
       </figcaption>
       {sample ? (
         <p className="mt-3 text-sm font-bold leading-6 text-primary-dark">
           見本の値の説明（あなたの回答の分析結果ではありません）
         </p>
       ) : null}
-      <ul className={`${sample ? "mt-1" : "mt-3"} grid gap-1.5 text-sm leading-6 text-ink`} role="list">
-        {entries.map((entry) => (
-          <li data-axis-description={entry.axis.axisId} key={entry.axis.axisId}>
-            <span className="font-bold text-primary-dark">{entry.axis.label}</span>：
-            {describeAxisValue(entry.value)}
-          </li>
-        ))}
-      </ul>
+      {compact ? (
+        <Disclosure className="mt-3" summary="図の内容を文章で見る" variant="plain">
+          {axisDescriptions}
+        </Disclosure>
+      ) : (
+        axisDescriptions
+      )}
     </figure>
   );
 }

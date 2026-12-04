@@ -25,7 +25,7 @@ vi.mock("../data/mock/electionMockData.js", () => ({
   },
 }));
 
-const NOTICE_TEXT = "モックデータ（試作用の仮データ）で表示しています。公式の情報ではありません。";
+const NOTICE_TEXT = "デモ用の仮データで表示しています。公式の情報ではありません。";
 
 beforeAll(() => {
   window.scrollTo = () => undefined;

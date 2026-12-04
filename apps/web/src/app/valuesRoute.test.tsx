@@ -164,7 +164,7 @@ describe("ホーム画面の価値観診断の入口", () => {
     });
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" }),
+      screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中5問に回答しました（スキップ 1問）");
     expect(screen.getByRole("region", { name: "価値観レーダー" }).querySelector("figure")).toHaveAttribute(

@@ -45,7 +45,7 @@ vi.mock("../data/mock/electionMockData.js", () => ({
   },
 }));
 
-const NOTICE_TEXT = "モックデータ（試作用の仮データ）で表示しています。公式の情報ではありません。";
+const NOTICE_TEXT = "デモ用の仮データで表示しています。公式の情報ではありません。";
 const PAST_ELECTION_DATA = /2022|令和4年|第20回|中村|林紀子|nakamura|hayashi|過去選挙|実資料/iu;
 
 beforeAll(() => {
