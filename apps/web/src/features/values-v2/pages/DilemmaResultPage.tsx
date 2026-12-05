@@ -13,7 +13,7 @@ import { IssuePosition } from "../components/IssuePosition.js";
 import { ProvisionalAxesNotice } from "../components/ProvisionalAxesNotice.js";
 import { describeAxisValue, ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { DILEMMA_PROMPT, DILEMMA_SCALE, UI_VALUE_AXES } from "../demoDilemmas.js";
-import { QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
+import { axisSideCountOf, QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
 import type { UiQuestionSetStatus } from "../questionSets.js";
 import type {
   DilemmaAnswer,
@@ -138,6 +138,11 @@ export function DilemmaResultPage({
   const policyLinkIndexes = new Set(themes.map((theme) => theme.firstIndex));
   const hasRepeatedThemes = themes.length < questions.length;
   const axisLabels = new Map(axes.map((axis) => [axis.axisId, axis.label]));
+  /**
+   * どの軸も考え方A側とB側に出る回数（仮データは1、地域課題の下書きの12問は2）。
+   * 軸ごとに回数が違う質問のときは null で、回数を述べる文を出さない（公開の画面では使えない質問。questionSets.ts）
+   */
+  const sideCount = axisSideCountOf(questions, axes);
 
   const statusParts = [
     summary.skipped > 0 ? `スキップ ${summary.skipped}問` : null,
@@ -193,7 +198,9 @@ export function DilemmaResultPage({
           <>
             <div className="mb-4 grid gap-2 text-sm leading-6 text-ink-soft">
               <p>
-                あなたの回答から、6つの考え方を比べたときの傾きを図にしました。どの考え方も、2つの質問に考え方Aまたは考え方Bとして出てきます。その考え方の側を選ぶと外側へ、比べた相手の考え方を選ぶと内側へ動きます。
+                あなたの回答から、6つの考え方を比べたときの傾きを図にしました。
+                {sideCount === null ? null : `どの考え方も、${sideCount * 2}つの質問に考え方Aまたは考え方Bとして出てきます。`}
+                その考え方の側を選ぶと外側へ、比べた相手の考え方を選ぶと内側へ動きます。
               </p>
               <p>
                 スキップした質問と未回答の質問は、計算に入れていません（0点や「同程度」にはしていません）。根拠になる回答がない考え方は、点線で「分析できません」と示します。
@@ -203,7 +210,7 @@ export function DilemmaResultPage({
               <div className="mb-4" data-radar-all-zero="true">
                 <NoticeBar>
                   {allZeroLead}
-                  これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が1問ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
+                  これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が{sideCount === null ? "同じ数" : `${sideCount}問`}ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
                 </NoticeBar>
               </div>
             )}
@@ -215,7 +222,11 @@ export function DilemmaResultPage({
       {/* 3. 6つの考え方（軸の意味と、どの質問の回答と対応するか） */}
       <SectionCard icon={Compass} title="6つの考え方（価値観の軸）">
         <p className="mb-4 text-sm leading-6 text-ink-soft">
-          レーダーの6つの軸の意味と、それぞれの軸が出てくる質問、その質問へのあなたの回答です。どの軸も2つの質問に、1回は考え方A、1回は考え方Bとして出てきます。AとBに優劣はありません。
+          レーダーの6つの軸の意味と、それぞれの軸が出てくる質問、その質問へのあなたの回答です。
+          {sideCount === null
+            ? null
+            : `どの軸も${sideCount * 2}つの質問に、${sideCount}回は考え方A、${sideCount}回は考え方Bとして出てきます。`}
+          AとBに優劣はありません。
         </p>
         <ul className="grid gap-3 md:grid-cols-2" role="list">
           {traces.map(({ axis, links }) => (

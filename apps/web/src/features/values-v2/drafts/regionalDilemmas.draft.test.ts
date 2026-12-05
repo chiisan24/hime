@@ -13,8 +13,9 @@ import type { DilemmaAnswer, DilemmaAnswers, UiAxisResult, UiDilemmaQuestion, Ui
 import { DRAFT_REGIONAL_DILEMMAS, DRAFT_THEME_IDS } from "./regionalDilemmas.draft.js";
 
 /*
- * 地域課題に基づく v2 の質問の下書き（未承認）の検査。下書きを画面へ反映する前の確認で、承認の代わりにはならない。
- * 1. 構造: クイック版の3テーマに2問ずつ。各軸が2問に現れ、1回はA側、1回はB側（既存の計算の前提）。
+ * 地域課題に基づく v2 の質問の下書き（未承認。3テーマに4問ずつ、12問）の検査。下書きを画面へ反映する前の確認で、承認の代わりにはならない。
+ * 1. 構造: クイック版の3テーマに4問ずつ。各軸が4問に現れ、2回はA側、2回はB側（既存の計算の前提）。
+ *    12問が比べる軸の組はすべて違い、どの軸も3テーマすべてに出る（1つのテーマに偏らない）。
  * 2. 計算: 既存の computeValueAxes をそのまま使う。全問同じ答え、全問スキップ、答え直し、AとBの入れ替えでの性質を、
  *    仕様（records/values-v2-axis-analysis.md の2と3）から書いた式と比べる（属性テスト）。
  * 3. 中立性: (a) v2 の仮データと同じ文の検査に、地名、漢数字、軸の名前などを足したもの。
@@ -23,6 +24,10 @@ import { DRAFT_REGIONAL_DILEMMAS, DRAFT_THEME_IDS } from "./regionalDilemmas.dra
  */
 
 const DRAFT = DRAFT_REGIONAL_DILEMMAS;
+/** 1つのテーマの質問の数 */
+const PER_THEME = 4;
+/** 各軸が考え方A側（とB側）に出る回数 */
+const PER_SIDE = 2;
 const REPOSITORY = new URL("../../../../../../", import.meta.url);
 const TEST_CONFIG = NeutralityConfigSchema.parse(
   JSON.parse(readFileSync(new URL("tests/harness/regional-values/test-config/neutrality.json", REPOSITORY), "utf8")),
@@ -42,7 +47,7 @@ const THEME_LABELS: Readonly<Record<ThemeId, string>> = {
 const SIGNED: Readonly<Record<string, number>> = { A_STRONG: 2, A_LEAN: 1, BALANCED: 0, B_LEAN: -1, B_STRONG: -2 };
 /** 段階の境目（仕様の3。config/regional-values/map.json と同じ値であることは axisAnalysis.test.ts が確かめる） */
 const THRESHOLDS = { t1: 50, t2: 150 } as const;
-const PARAMETERS = { seed: 20_261_130, numRuns: 300 };
+const PARAMETERS = { seed: 20_261_204, numRuns: 300 };
 
 const CODES = DILEMMA_SCALE.map((option) => option.code);
 const ANSWER_VALUES: readonly DilemmaAnswer[] = [...CODES, "SKIPPED"];
@@ -58,12 +63,12 @@ function answersOf(values: readonly (DilemmaAnswer | undefined)[], questions: re
   return answers;
 }
 
-/** 6問それぞれに、5段階・スキップ・未回答（キーなし）のどれかを割り当てる */
+/** 12問それぞれに、5段階・スキップ・未回答（キーなし）のどれかを割り当てる */
 const answersArbitrary: fc.Arbitrary<DilemmaAnswers> = fc
   .tuple(...DRAFT.map(() => fc.option(fc.constantFrom(...ANSWER_VALUES), { nil: undefined })))
   .map((values) => answersOf(values));
 
-/** 6問すべてを5段階で答える */
+/** 12問すべてを5段階で答える */
 const completeAnswersArbitrary: fc.Arbitrary<DilemmaAnswers> = fc
   .tuple(...DRAFT.map(() => fc.constantFrom(...CODES)))
   .map((values) => answersOf(values));
@@ -123,11 +128,19 @@ const MIRRORED: Readonly<Record<string, DilemmaAnswer>> = {
   SKIPPED: "SKIPPED",
 };
 
+/** 質問が比べる2つの軸の組（順序を除いた名前） */
+function pairOf(question: UiDilemmaQuestion): string {
+  return [question.optionA.valueAxisId, question.optionB.valueAxisId].sort().join("|");
+}
+
 describe("地域課題に基づく v2 の質問の下書き（未承認）: 構造", () => {
-  it("クイック版の3テーマに2問ずつ、人口減少・地域活性化 → 防災 → 教育・子育て の順に並ぶ。デモの質問とは別のIDで、デモ用の表示のまま", () => {
+  it("クイック版の3テーマに4問ずつ、人口減少・地域活性化 → 防災 → 教育・子育て の順に並ぶ。デモの質問とは別のIDで、デモ用の表示のまま", () => {
     expect(DRAFT_THEME_IDS).toEqual(["POPULATION_REVITALIZATION", "DISASTER_PREVENTION", "EDUCATION_CHILDCARE"]);
-    expect(DRAFT.map((question) => question.themeId)).toEqual(DRAFT_THEME_IDS.flatMap((themeId) => [themeId, themeId]));
-    expect(new Set(DRAFT.map((question) => question.questionId)).size).toBe(6);
+    expect(DRAFT).toHaveLength(DRAFT_THEME_IDS.length * PER_THEME);
+    expect(DRAFT.map((question) => question.themeId)).toEqual(
+      DRAFT_THEME_IDS.flatMap((themeId) => Array.from({ length: PER_THEME }, () => themeId)),
+    );
+    expect(new Set(DRAFT.map((question) => question.questionId)).size).toBe(DRAFT.length);
     const demoIds = new Set(DEMO_DILEMMAS.map((question) => question.questionId));
     expect(DRAFT.filter((question) => demoIds.has(question.questionId))).toEqual([]);
     expect(DRAFT.every((question) => question.isDemo)).toBe(true);
@@ -136,7 +149,7 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 構�
     }
   });
 
-  it("既存の6軸だけを使い、各軸が2問に現れ、1回はA側、1回はB側になる。AとBには別の軸を割り当てる", () => {
+  it("既存の6軸だけを使い、各軸が4問に現れ、2回はA側、2回はB側になる。AとBには別の軸を割り当てる", () => {
     const axisIds = new Set<string>(UI_VALUE_AXES.map((axis) => axis.axisId));
     for (const question of DRAFT) {
       expect(axisIds.has(question.optionA.valueAxisId), question.questionId).toBe(true);
@@ -144,52 +157,74 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 構�
       expect(question.optionA.valueAxisId, question.questionId).not.toBe(question.optionB.valueAxisId);
     }
     for (const axis of UI_VALUE_AXES) {
-      expect(DRAFT.filter((question) => question.optionA.valueAxisId === axis.axisId), axis.axisId).toHaveLength(1);
-      expect(DRAFT.filter((question) => question.optionB.valueAxisId === axis.axisId), axis.axisId).toHaveLength(1);
+      expect(DRAFT.filter((question) => question.optionA.valueAxisId === axis.axisId), axis.axisId).toHaveLength(PER_SIDE);
+      expect(DRAFT.filter((question) => question.optionB.valueAxisId === axis.axisId), axis.axisId).toHaveLength(PER_SIDE);
     }
   });
 
-  it("考え方Aの軸から考え方Bの軸へたどると、6軸を1周して元に戻る（6問がつながる1本の輪）", () => {
-    const next = new Map<string, string>(DRAFT.map((question) => [question.optionA.valueAxisId, question.optionB.valueAxisId]));
-    const first = UI_VALUE_AXES[0]?.axisId ?? "";
-    const visited: string[] = [];
-    let current = first;
-    for (let step = 0; step < UI_VALUE_AXES.length; step += 1) {
-      visited.push(current);
-      current = next.get(current) ?? "";
+  it("12問が比べる軸の組はすべて違い（同じ2軸を2回比べない）、組をたどると6軸がすべてつながる", () => {
+    const pairs = DRAFT.map(pairOf);
+    expect(new Set(pairs).size).toBe(DRAFT.length);
+    // 比べた組でつながる軸を、最初の軸からたどる
+    const reached = new Set<string>([UI_VALUE_AXES[0]?.axisId ?? ""]);
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (const question of DRAFT) {
+        const { valueAxisId: a } = question.optionA;
+        const { valueAxisId: b } = question.optionB;
+        if (reached.has(a) !== reached.has(b)) {
+          reached.add(a);
+          reached.add(b);
+          grown = true;
+        }
+      }
     }
-    expect(current).toBe(first);
-    expect(new Set(visited).size).toBe(UI_VALUE_AXES.length);
+    expect([...reached].sort()).toEqual(UI_VALUE_AXES.map((axis) => axis.axisId).sort());
   });
 
-  it("同じテーマの2問は、同じ2つの軸の組を比べない", () => {
-    for (const themeId of DRAFT_THEME_IDS) {
-      const pairs = DRAFT.filter((question) => question.themeId === themeId).map((question) =>
-        [question.optionA.valueAxisId, question.optionB.valueAxisId].sort().join("|"),
+  it("どの軸も3テーマすべてに出る（1つのテーマに出るのは2回まで）", () => {
+    for (const axis of UI_VALUE_AXES) {
+      const counts = DRAFT_THEME_IDS.map(
+        (themeId) => linksOf(axis.axisId).filter(({ question }) => question.themeId === themeId).length,
       );
-      expect(pairs, themeId).toHaveLength(2);
-      expect(new Set(pairs).size, themeId).toBe(2);
+      expect(counts.every((count) => count >= 1 && count <= 2), `${axis.axisId} ${counts.join(",")}`).toBe(true);
     }
+  });
+
+  it("前半の6問（2026-11-30の下書き）は、12問の各テーマの前半2問として、文面も軸も変えずに残っている", () => {
+    const earlier = [
+      "draft-v2-population-services",
+      "draft-v2-population-horizon",
+      "draft-v2-disaster-evacuation",
+      "draft-v2-disaster-priority",
+      "draft-v2-education-schools",
+      "draft-v2-education-support",
+    ];
+    expect(DRAFT.filter((_, index) => index % PER_THEME < 2).map((question) => question.questionId)).toEqual(earlier);
   });
 });
 
 describe("地域課題に基づく v2 の質問の下書き（未承認）: 既存の計算（computeValueAxes）との整合", () => {
-  it("どの回答でも誤りにならず、各軸の根拠は、その軸がA側とB側に出る2問になる", () => {
+  it("どの回答でも誤りにならず、各軸の根拠は、その軸がA側に出る2問とB側に出る2問になる", () => {
     fc.assert(
       fc.property(answersArbitrary, (answers) => {
         for (const value of analyze(answers)) {
-          expect(value.evidence.map((item) => item.side).sort(), value.axisId).toEqual(["A", "B"]);
+          expect(value.evidence.map((item) => item.side).sort(), value.axisId).toEqual(["A", "A", "B", "B"]);
         }
       }),
       PARAMETERS,
     );
   });
 
-  it("全問を同じ5段階で答えると、6軸とも2問から計算して傾き0になる（全問A、全問B、全問「同程度」を含む）", () => {
+  it("全問を同じ5段階で答えると、6軸とも4問から計算して傾き0になる（全問A、全問B、全問「同程度」を含む）", () => {
     for (const code of CODES) {
       for (const value of analyze(answersOf(DRAFT.map(() => code)))) {
         expect(value.state, `${code} ${value.axisId}`).toBe("DETERMINED");
-        expect(value.state === "DETERMINED" ? [value.level, value.usableQuestions] : null, `${code} ${value.axisId}`).toEqual([0, 2]);
+        expect(value.state === "DETERMINED" ? [value.level, value.usableQuestions] : null, `${code} ${value.axisId}`).toEqual([
+          0,
+          PER_SIDE * 2,
+        ]);
       }
     }
   });
@@ -203,7 +238,7 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 既�
     }
   });
 
-  it("各軸の水準は、その軸の2問の寄与だけから、仕様の丸めと段階で決まる（属性テスト）", () => {
+  it("各軸の水準は、その軸の4問の寄与だけから、仕様の丸めと段階で決まる（属性テスト）", () => {
     fc.assert(
       fc.property(answersArbitrary, (answers) => {
         const values = analyze(answers);
@@ -292,7 +327,7 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 既�
     );
   });
 
-  it("どの軸も、その軸が出る2問の答え方しだいで +2 にも −2 にもなる（ほかの質問が未回答でも）", () => {
+  it("どの軸も、その軸が出る4問の答え方しだいで +2 にも −2 にもなる（ほかの質問が未回答でも）", () => {
     for (const axis of UI_VALUE_AXES) {
       for (const [towards, expected] of [
         ["AXIS", 2],
@@ -361,7 +396,7 @@ function shadowOf(question: UiDilemmaQuestion, premise: string): TradeoffQuestio
     questionId: question.questionId,
     dataKind: "REAL_AI",
     author: "AI_DRAFT",
-    createdOn: ISODateSchema.parse("2026-11-30"),
+    createdOn: ISODateSchema.parse("2026-12-04"),
     version: 1,
     kind: "TRADEOFF",
     themeId: question.themeId,
@@ -427,8 +462,9 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 中�
     }
   });
 
-  it("既存の質問バンクの検査を、下書きを v1 の優先条件質問の形に写して当てると、違反は承認がないこと（REVIEW_APPROVAL）の6件だけ", () => {
+  it("既存の質問バンクの検査を、下書きを v1 の優先条件質問の形に写して当てると、違反は承認がないこと（REVIEW_APPROVAL）の12件だけ", () => {
     const expected = DRAFT.map((question) => `REVIEW_APPROVAL:${question.questionId}`);
+    expect(expected).toHaveLength(12);
     expect(violationsOf(DRAFT)).toEqual(expected);
     // 事実の数値を足しても同じ（下書きの文には、数値の表現が1つもない）
     expect(violationsOf(DRAFT, new Set(["2026", "2020", "令和8年", "10", "1"]))).toEqual(expected);
