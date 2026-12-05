@@ -241,10 +241,21 @@ describe("未承認の質問（DRAFT）は公開のビルドに入らない", ()
     );
   });
 
-  it("下書き（features/values-v2/drafts/）、ローカル専用のプレビュー、テストのファイルには届かない", () => {
+  it("下書き（features/values-v2/drafts/）、地域の傾向調査の試作（features/values-survey/）、ローカル専用のプレビュー、テストのファイルには届かない", () => {
     expect(reachable.filter((file) => file.startsWith("src/features/values-v2/drafts/"))).toEqual([]);
+    expect(reachable.filter((file) => file.startsWith("src/features/values-survey/"))).toEqual([]);
     expect(reachable.filter((file) => file.startsWith("src/features/values-v2/preview/"))).toEqual([]);
     expect(reachable.filter((file) => /\.test\.tsx?$/u.test(file))).toEqual([]);
+  });
+
+  it("届くファイルのどれにも、地域の傾向調査の試作の画面の文（お願い、同意のボタン、年代の区分）が書かれていない", () => {
+    const texts = ["地域の傾向調査への協力のお願い", "同意して回答する", "18〜29歳", "地域の傾向調査の集計"];
+    for (const file of reachable) {
+      const source = readFileSync(path.join(WEB_ROOT, file), "utf8");
+      for (const text of texts) {
+        expect(source.includes(text), `${file}: ${text}`).toBe(false);
+      }
+    }
   });
 
   it("届くファイルのどれにも、下書きの状況文と考え方の文が書かれていない（写して公開していない）", () => {
