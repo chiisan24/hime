@@ -33,20 +33,22 @@
 | 状態 | 中身 | 公開の画面 | 画面の表示 |
 | --- | --- | --- | --- |
 | DEMO | `demoDilemmas.ts`（6テーマに1問ずつ。架空） | 使う（今の公開の質問） | 「デモ版」「デモ用の架空データです」 |
-| DRAFT | `drafts/regionalDilemmas.draft.ts`（3テーマに2問ずつ。未承認） | 使わない | 「未承認の下書き」「未承認の下書きの質問です（ローカルでの確認専用）」 |
+| DRAFT | `drafts/regionalDilemmas.draft.ts`（3テーマに4問ずつの12問。2026-12-04に6問から拡張。未承認） | 使わない | 「未承認の下書き」「未承認の下書きの質問です（ローカルでの確認専用）」 |
 | APPROVED | まだない | A5・A6・A7の承認の記録がそろったときだけ | 架空データと下書きの表示を出さない |
 
 公開の画面で使えるかどうかは `publicationIssuesOf` が決め、使えないセットを `publicQuestionSetOf` に渡すと DEMO に戻る。
 
 - DRAFT は、いつも使えない（`DRAFT_IS_NOT_PUBLIC`）。
 - APPROVED は、A5・A6・A7のそれぞれに、承認者、承認日（実在する日付）、記録の場所がそろった承認の記録が要る。足りないと `MISSING_APPROVAL_*`、欠けた項目があると `INCOMPLETE_APPROVAL_*`。架空データの印（`isDemo`）が残る質問も使えない。
-- どの状態でも、結果画面の前提（各軸が考え方A側に1回、B側に1回）が崩れたセットと、計算が誤りとして断るセットは使えない。
+- どの状態でも、結果画面の前提（どの軸も考え方A側とB側に同じ回数ずつ出て、その回数がすべての軸で同じ）が崩れたセットと、計算が誤りとして断るセットは使えない（`AXIS_SIDES_UNBALANCED`、`INVALID_QUESTIONS`）。2026-12-04に、12問（各軸2回ずつ）も扱えるよう、「各軸1回ずつ」の検査（旧 `AXIS_NOT_ONCE_ON_EACH_SIDE`）を広げた。結果画面の固定の文（「どの軸も2つの質問に、1回は考え方A、…」と傾き0の注記）は、この回数（`axisSideCountOf`）で書く。仮データ（6問）の文は変わらない。
 
 APPROVED へ切り替える方法（承認の後）: 下書きの質問の `isDemo` を外した承認済みのセット（状態 APPROVED、承認の記録つき）を作り、`questionSets.ts` の `PUBLIC_QUESTION_SET` で `publicQuestionSetOf` に渡す。`questionSets.test.ts` の「公開の画面は DEMO」の確かめも、あわせて更新する。
 
-ローカル専用のプレビュー: `npm run dev` のあと http://127.0.0.1:5173/values-v2-preview.html#regional-draft で、DRAFTの6問の流れを確かめられる。Viteのビルドの入口ではないので、distに入らない。
+ローカル専用のプレビュー: `npm run dev` のあと http://127.0.0.1:5173/values-v2-preview.html#regional-draft で、DRAFTの12問の流れを確かめられる（2026-12-04から、結果画面の下に地域の傾向調査の試作を出す。`values-survey-design.md`）。Viteのビルドの入口ではないので、distに入らない。
 
-公開のビルドに入らないことの確かめ（`questionSets.test.ts`）: ビルドの入口（`src/main.tsx`。`#app-routes` は利用者向けと分析者向けの両方）から読み込みをたどっても、`drafts/`、プレビュー、テストのファイルに届かない。届くファイルに、下書きの文が書かれていない。ビルドした成果物の確かめは5。
+結果画面の下に診断とは別の内容を足す引数 `renderResultExtra` を、2026-12-04に `ValuesDiagnosisV2` に足した。公開の画面（`app/visitor`・`app/analyst` の `routes.tsx`）は渡さないので、何も足さない。
+
+公開のビルドに入らないことの確かめ（`questionSets.test.ts`）: ビルドの入口（`src/main.tsx`。`#app-routes` は利用者向けと分析者向けの両方）から読み込みをたどっても、`drafts/`、`features/values-survey/`、プレビュー、テストのファイルに届かない。届くファイルに、下書きの文と調査の画面の文が書かれていない。ビルドした成果物の確かめは5。
 
 ## 3. 画面の変更
 
