@@ -176,7 +176,7 @@ function sentencesOf(
   if (chosen.length === 0) {
     // すべて「同程度」
     out.push(
-      plain(`${joinThemes(same.map((item) => item.theme))}では、どちらの選択肢も`),
+      plain(`${joinThemes(unique(same.map((item) => item.theme)))}では、どちらの選択肢も`),
       strong("同程度と回答"),
       plain("しました。"),
     );
@@ -209,7 +209,8 @@ function sentencesOf(
         group.items.push(item);
       }
     }
-    const themesOf = (items: readonly UsedAnswer[]) => joinThemes(items.map((item) => item.theme));
+    // 同じテーマの質問が2問以上あるとき（12問の下書きなど）も、テーマ名は1回だけ挙げる
+    const themesOf = (items: readonly UsedAnswer[]) => joinThemes(unique(items.map((item) => item.theme)));
     if (groups.length === 1) {
       const [group] = groups;
       if (group !== undefined) {
@@ -237,7 +238,11 @@ function sentencesOf(
   }
 
   if (same.length > 0) {
-    out.push(plain(`${joinThemes(same.map((item) => item.theme))}では、どちらの選択肢も`), strong("同程度と回答"), plain("しました。"));
+    out.push(
+      plain(`${joinThemes(unique(same.map((item) => item.theme)))}では、どちらの選択肢も`),
+      strong("同程度と回答"),
+      plain("しました。"),
+    );
   }
   if (kind === "OFFSET") {
     out.push(plain("質問によって選んだ方向が分かれています。"));
@@ -299,8 +304,8 @@ export function narrateAxis({ axis, axes, value, links }: NarrativeInput): AxisN
   });
 
   if (value === undefined || value.state === "UNDETERMINED") {
-    const skipped = links.filter((link) => link.answer === "SKIPPED").map((link) => link.question.themeLabel);
-    const unanswered = links.filter((link) => link.answer === undefined).map((link) => link.question.themeLabel);
+    const skipped = unique(links.filter((link) => link.answer === "SKIPPED").map((link) => link.question.themeLabel));
+    const unanswered = unique(links.filter((link) => link.answer === undefined).map((link) => link.question.themeLabel));
     const skippedText = `${joinThemes(skipped)}の質問をスキップ`;
     const unansweredText = `${joinThemes(unanswered)}の質問が未回答`;
     const reason =

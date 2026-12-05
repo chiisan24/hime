@@ -433,3 +433,57 @@ describe("考え方の短い説明", () => {
     expect(shortDescriptionOf({ axisId: "OTHER" as never, label: "仮の軸", definition: "仮の定義" })).toBe("仮の定義");
   });
 });
+
+describe("1つの軸の質問が、同じテーマに2問以上あるとき（12問の下書きなど）", () => {
+  // 公平性が出る2問（0 地域交通、3 医療・福祉）を、どちらも地域交通の質問にした写し。計算は質問のテーマを使わない
+  const SAME_THEME = DEMO_DILEMMAS.map((question, index) =>
+    index === 3 ? { ...question, themeId: "TRANSPORT" as const, themeLabel: "地域交通" } : question,
+  );
+
+  function narrateSameTheme(plan: readonly Key[], axisId: string): AxisNarrative {
+    const answers: Record<string, DilemmaAnswer> = {};
+    plan.forEach((key, index) => {
+      const code = CODES[key];
+      const question = SAME_THEME[index];
+      if (code !== undefined && question !== undefined) {
+        answers[question.questionId] = code;
+      }
+    });
+    const analysis = analyzeValueAxes({ questions: SAME_THEME, axes: UI_VALUE_AXES, answers });
+    if (analysis.status !== "ANALYZED") {
+      throw new Error("the copied questions must be analyzable");
+    }
+    const trace = traceAxisAnswers(SAME_THEME, UI_VALUE_AXES, answers).find((item) => item.axis.axisId === axisId);
+    if (trace === undefined) {
+      throw new Error(`missing axis ${axisId}`);
+    }
+    return narrateAxis({
+      axis: trace.axis,
+      axes: UI_VALUE_AXES,
+      value: analysis.values.find((value) => value.axisId === axisId),
+      links: trace.links,
+    });
+  }
+
+  it("同じものを優先した2問は、テーマ名を1回だけ挙げる（内訳の行は、質問ごとに2行のまま）", () => {
+    const narrative = narrateSameTheme(["AS", "NO", "NO", "BS", "NO", "NO"], "FAIRNESS");
+    expect(narrative.kind).toBe("STRONG_THIS");
+    expect(narrative.detail).toBe("地域交通では、公平な利用機会を強く優先しました。");
+    expect(narrative.rows.map((row) => row.theme)).toEqual(["地域交通", "地域交通"]);
+  });
+
+  it("2問とも「同程度」のときも、テーマ名を1回だけ挙げる", () => {
+    expect(narrateSameTheme(["BA", "NO", "NO", "BA", "NO", "NO"], "FAIRNESS").detail).toBe(
+      "地域交通では、どちらの選択肢も同程度と回答しました。",
+    );
+  });
+
+  it("2問ともスキップしたとき、2問とも未回答のときも、理由のテーマ名を1回だけ挙げる", () => {
+    expect(narrateSameTheme(["SK", "NO", "NO", "SK", "NO", "NO"], "FAIRNESS").detail).toBe(
+      "地域交通の質問をスキップしたため、分析できません。",
+    );
+    expect(narrateSameTheme(["NO", "NO", "NO", "NO", "NO", "NO"], "FAIRNESS").detail).toBe(
+      "地域交通の質問が未回答のため、分析できません。",
+    );
+  });
+});

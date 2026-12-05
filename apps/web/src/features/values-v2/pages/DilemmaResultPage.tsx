@@ -59,8 +59,9 @@ function AxisBreakdown({ narrative }: Readonly<{ narrative: AxisNarrative }>) {
     <div className="mt-2" data-axis-breakdown="true">
       <p className="text-xs font-bold text-ink-soft">回答の内訳</p>
       <ul className="mt-1 grid gap-0.5 text-xs leading-5 text-ink" role="list">
-        {narrative.rows.map((row) => (
-          <li className={row.used ? "" : "text-ink-soft"} key={row.theme}>
+        {/* 行は質問ごと（質問の提示順で固定）。同じテーマの質問が2問以上あると、テーマ名だけではキーが重なる */}
+        {narrative.rows.map((row, index) => (
+          <li className={row.used ? "" : "text-ink-soft"} key={`${index}-${row.theme}`}>
             <span className="font-bold">{row.theme}</span>：{row.text}
           </li>
         ))}
