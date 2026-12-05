@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { analyzeValueAxes } from "./axisAnalysis.js";
 import { UI_VALUE_AXES } from "./demoDilemmas.js";
@@ -8,8 +9,14 @@ import { DilemmaResultPage } from "./pages/DilemmaResultPage.js";
 import { DilemmaStartPage } from "./pages/DilemmaStartPage.js";
 import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "./questionSets.js";
 import type { UiQuestionSet } from "./questionSets.js";
-import type { UiAxisAnalyzer, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
+import type { DilemmaAnswers, UiAxisAnalyzer, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
 import { useDilemmaAnswers } from "./useDilemmaAnswers.js";
+
+/** 結果画面の下に、診断とは別の内容を足すときに受け取るもの（今は、ローカル専用のプレビューの調査の試作だけが使う） */
+export type UiResultExtraContext = Readonly<{
+  questionSet: UiQuestionSet;
+  answers: DilemmaAnswers;
+}>;
 
 /*
  * 地域価値観診断（v2）の流れ（開始 → 質問 → 結果）。
@@ -42,6 +49,11 @@ type ValuesDiagnosisV2Props = Readonly<{
    * 渡さないと、結果画面にリンクを出さない（この部品は React Router を使わない）。
    */
   renderPolicyLink?: UiPolicyLinkRenderer | undefined;
+  /**
+   * 結果画面の下に、診断とは別の内容（地域の傾向調査の試作など）を出す関数。
+   * 公開の画面（app/visitor・app/analyst の routes.tsx）は渡さない。渡さないと、何も足さない。
+   */
+  renderResultExtra?: ((context: UiResultExtraContext) => ReactNode) | undefined;
 }>;
 
 /** 架空データ・下書きの常時表示（v1 と同じ見た目。768px以上は共通ナビの下に固定） */
@@ -76,6 +88,7 @@ export function ValuesDiagnosisV2({
   axes = UI_VALUE_AXES,
   analyzeAxes = analyzeValueAxes,
   renderPolicyLink,
+  renderResultExtra,
 }: ValuesDiagnosisV2Props) {
   const { answers, answer, skip, reset } = useDilemmaAnswers();
   const [step, setStep] = useState<Step>({ kind: "start" });
@@ -144,6 +157,17 @@ export function ValuesDiagnosisV2({
         setStatus={status}
       />
     );
+    const extra = renderResultExtra?.({ questionSet, answers });
+    if (extra !== undefined && extra !== null) {
+      screen = (
+        <>
+          {screen}
+          <div className="mt-4 md:mt-6" data-result-extra="true">
+            {extra}
+          </div>
+        </>
+      );
+    }
   }
 
   return (

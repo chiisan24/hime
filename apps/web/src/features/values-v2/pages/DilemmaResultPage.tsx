@@ -16,7 +16,7 @@ import { IssuePosition } from "../components/IssuePosition.js";
 import { PROVISIONAL_AXES_FULL_TEXT, ProvisionalAxesNotice } from "../components/ProvisionalAxesNotice.js";
 import { describeAxisValue, RadarReadingNotes, ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { DILEMMA_PROMPT, DILEMMA_SCALE, UI_VALUE_AXES } from "../demoDilemmas.js";
-import { QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
+import { axisSideCountOf, QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
 import type { UiQuestionSetStatus } from "../questionSets.js";
 import type {
   DilemmaAnswer,
@@ -59,8 +59,9 @@ function AxisBreakdown({ narrative }: Readonly<{ narrative: AxisNarrative }>) {
     <div className="mt-2" data-axis-breakdown="true">
       <p className="text-xs font-bold text-ink-soft">回答の内訳</p>
       <ul className="mt-1 grid gap-0.5 text-xs leading-5 text-ink" role="list">
-        {narrative.rows.map((row) => (
-          <li className={row.used ? "" : "text-ink-soft"} key={row.theme}>
+        {/* 行は質問ごと（質問の提示順で固定）。同じテーマの質問が2問以上あると、テーマ名だけではキーが重なる */}
+        {narrative.rows.map((row, index) => (
+          <li className={row.used ? "" : "text-ink-soft"} key={`${index}-${row.theme}`}>
             <span className="font-bold">{row.theme}</span>：{row.text}
           </li>
         ))}
@@ -175,6 +176,11 @@ export function DilemmaResultPage({
     analysis.status === "ANALYZED"
       ? axes.filter((axis) => valueOfAxis(axis.axisId)?.state !== "DETERMINED")
       : [];
+  /**
+   * どの軸も考え方A側とB側に出る回数（仮データの6問は1、地域課題の下書きの12問は2）。
+   * 軸ごとに回数が違う質問のときは null で、回数を述べる文を出さない（公開の画面では使えない質問。questionSets.ts）
+   */
+  const sideCount = axisSideCountOf(questions, axes);
 
   const statusParts = [
     summary.skipped > 0 ? `スキップ ${summary.skipped}問` : null,
@@ -241,7 +247,7 @@ export function DilemmaResultPage({
                   これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。
                 </NoticeBar>
                 <Disclosure className="mt-1" summary="0になる理由" variant="plain">
-                  たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が1問ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
+                  たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が{sideCount === null ? "同じ数" : `${sideCount}問`}ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
                 </Disclosure>
               </div>
             )}
@@ -299,7 +305,10 @@ export function DilemmaResultPage({
             <div>
               <h4 className="font-bold text-primary-dark">軸ごとの質問と、あなたの回答</h4>
               <p className="mt-1 text-ink-soft">
-                どの軸も2つの質問に、1回は考え方A、1回は考え方Bとして出てきます。AとBに優劣はありません。
+                {sideCount === null
+                  ? null
+                  : `どの軸も${sideCount * 2}つの質問に、${sideCount}回は考え方A、${sideCount}回は考え方Bとして出てきます。`}
+                AとBに優劣はありません。
               </p>
               <ul className="mt-3 grid gap-3 md:grid-cols-2" role="list">
                 {traces.map(({ axis, links }) => (
