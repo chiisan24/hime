@@ -10,15 +10,18 @@ import { ValuesDiagnosisV2 } from "../ValuesDiagnosisV2.js";
 import { DRAFT_REGIONAL_DILEMMAS, REGIONAL_DRAFT_QUESTION_SET } from "./regionalDilemmas.draft.js";
 
 /*
- * 地域課題に基づく v2 の質問の下書き（未承認。3テーマに4問ずつの12問。質問セットの状態は DRAFT）を、地域価値観診断の画面に、
+ * 地域課題に基づく v2 の質問の下書き（未承認。6テーマに2問ずつの12問。質問セットの状態は DRAFT）を、地域価値観診断の画面に、
  * 質問セットの引数（questionSet）で渡したときの接続の確認。計算と公開の画面の質問（DEMO）は変えていない。
  * 公開の画面への反映は、承認（A5〜A7）の記録をつけた APPROVED のセットにしてから行う。
+ * 結果画面の分析文（PR #25）と、レーダー・振り返りとの整合は regionalDilemmasResult.test.tsx で確かめる。
  */
 
 const DRAFT = DRAFT_REGIONAL_DILEMMAS;
 const DRAFT_SET = REGIONAL_DRAFT_QUESTION_SET;
 const TOTAL = DRAFT.length;
-const DRAFT_THEME_LABELS = ["人口減少・地域活性化", "防災", "教育・子育て"] as const;
+const DRAFT_THEME_LABELS = ["人口減少・地域活性化", "防災", "教育・子育て", "地域交通", "地域経済・雇用", "医療・福祉"] as const;
+/** 前半の6問（既存の下書き。3テーマに2問ずつで、各軸1回ずつ）だけのセット。テーマの数を数える文の確かめに使う */
+const FIRST_SIX_SET: UiQuestionSet = { ...DRAFT_SET, setId: "regional-draft-first-6", questions: DRAFT.slice(0, 6) };
 const AXIS_LABEL_PATTERN = new RegExp(UI_VALUE_AXES.map((axis) => axis.label).join("|"), "u");
 
 beforeAll(() => {
@@ -157,7 +160,8 @@ describe("下書きの質問セット（DRAFT、12問）を地域価値観診断
 
     expect(mapItem(services.questionId)).toHaveAttribute("data-answer", "B_STRONG");
     const after = axisTexts();
-    // 公共基盤の充実は −2 + 2 − 2 − 2 = −4（4問）→ R = −100 → −1。公平性は +2 + 2 + 2 − 2 = +4 → R = 100 → +1。ほかの4軸は変わらない
+    // 公共基盤の充実は、窓口（A）−2、避難（B）−2、移動の予算（A）+2、医療の予算（B）−2 で −4（4問）→ R = −100 → −1。
+    // 公平性は、窓口（B）+2、備えの進め方（A）+2、事業者の支援（A）+2、担い手（B）−2 で +4 → R = 100 → +1。ほかの4軸は変わらない
     expect(after.INFRASTRUCTURE).toContain("もう一方の考え方をやや選んだ");
     expect(after.FAIRNESS).toContain("この考え方の側をやや選んだ");
     for (const axisId of ["FUTURE", "STABILITY", "OPPORTUNITY", "COMMUNITY"]) {
@@ -201,20 +205,29 @@ describe("下書きの質問セット（DRAFT、12問）を地域価値観診断
   });
 });
 
-describe("同じテーマの質問が4問あるとき（3テーマ×4問）の表示", () => {
-  it("開始画面は、テーマ名を1回ずつ、質問の数とともに出し、説明の文は質問セットのテーマだけを挙げる（地域交通などを出さない）", () => {
-    render(<ValuesDiagnosisV2 questionSet={DRAFT_SET} />);
+describe("同じテーマの質問が2問あるとき（6テーマ×2問）の表示", () => {
+  it("開始画面は、テーマ名を1回ずつ、質問の数とともに出し、説明の文は質問セットのテーマだけを挙げる", () => {
+    const view = render(<ValuesDiagnosisV2 questionSet={DRAFT_SET} />);
     const chips = Array.from(document.querySelectorAll<HTMLElement>("[data-start-theme]"));
     expect(chips.map((chip) => chip.dataset.startTheme)).toEqual([
       "POPULATION_REVITALIZATION",
       "DISASTER_PREVENTION",
       "EDUCATION_CHILDCARE",
+      "TRANSPORT",
+      "ECONOMY_EMPLOYMENT",
+      "HEALTHCARE_WELFARE",
     ]);
-    expect(chips.map((chip) => chip.textContent)).toEqual(DRAFT_THEME_LABELS.map((label) => `${label}（4問）`));
+    expect(chips.map((chip) => chip.textContent)).toEqual(DRAFT_THEME_LABELS.map((label) => `${label}（2問）`));
     const lead = document.querySelector("[data-start-lead='true']");
-    expect(lead).toHaveTextContent("3つの地域課題（人口減少・地域活性化、防災、教育・子育て）について");
-    expect(lead?.textContent ?? "").not.toMatch(/交通|医療|経済/u);
+    expect(lead).toHaveTextContent(`6つの地域課題（${DRAFT_THEME_LABELS.join("、")}）について`);
     expect(screen.getByText("12問・約3分")).toBeInTheDocument();
+    view.unmount();
+
+    // 前半の6問（3テーマ）だけのセットでは、そのセットのテーマだけを挙げる（地域交通などを出さない）
+    render(<ValuesDiagnosisV2 questionSet={FIRST_SIX_SET} />);
+    const firstSixLead = document.querySelector("[data-start-lead='true']");
+    expect(firstSixLead).toHaveTextContent("3つの地域課題（人口減少・地域活性化、防災、教育・子育て）について");
+    expect(firstSixLead?.textContent ?? "").not.toMatch(/交通|医療|経済/u);
   });
 
   it("結果画面の「この質問に答え直す」は、読み上げ名に問番号を含み、12問とも別の名前になる", () => {
@@ -230,10 +243,10 @@ describe("同じテーマの質問が4問あるとき（3テーマ×4問）の�
     }
     expect(new Set(names).size).toBe(TOTAL);
 
-    // 名前で選んだ6問目（防災の2問目）から答え直すと、6問目に戻る
-    fireEvent.click(screen.getByRole("button", { name: "この質問に答え直す（6問目・防災）" }));
-    expect(screen.getByText(/12問中/u)).toHaveTextContent("12問中 6問目");
-    expect(screen.getByText(DRAFT[5]?.situation ?? "")).toBeInTheDocument();
+    // 名前で選んだ4問目（防災の2問目）から答え直すと、4問目に戻る
+    fireEvent.click(screen.getByRole("button", { name: "この質問に答え直す（4問目・防災）" }));
+    expect(screen.getByText(/12問中/u)).toHaveTextContent("12問中 4問目");
+    expect(screen.getByText(DRAFT[3]?.situation ?? "")).toBeInTheDocument();
   });
 
   it("政策比較へのリンクは分野ごとに1つで、その分野の最初の質問にだけ出し、説明の文は実際の分野の数を書く", () => {
@@ -258,19 +271,35 @@ describe("同じテーマの質問が4問あるとき（3テーマ×4問）の�
       "/comparison/POPULATION_REVITALIZATION",
       "/comparison/DISASTER_PREVENTION",
       "/comparison/EDUCATION_CHILDCARE",
+      "/comparison/TRANSPORT",
+      "/comparison/ECONOMY_EMPLOYMENT",
+      "/comparison/HEALTHCARE_WELFARE",
     ]);
     expect(screen.getAllByRole("link", { name: /^この分野の政策を見る/u }).map((link) => link.textContent)).toEqual(
       DRAFT_THEME_LABELS.map((label) => `この分野の政策を見る（${label}）`),
     );
     DRAFT.forEach((question, index) => {
       const inItem = within(mapItem(question.questionId)).queryAllByRole("link", { name: /^この分野の政策を見る/u });
-      // 各テーマの1問目（0、4、8番目）にだけリンクがある。スキップした質問でも、回答によらず同じ
-      expect(inItem, question.questionId).toHaveLength(index % 4 === 0 ? 1 : 0);
+      // 各テーマの1問目（0、2、4、6、8、10番目）にだけリンクがある。スキップした質問でも、回答によらず同じ
+      expect(inItem, question.questionId).toHaveLength(index % 2 === 0 ? 1 : 0);
     });
     const note = document.querySelector("[data-policy-links-note='true']");
-    expect(note).toHaveTextContent("3つの分野を、回答に関係なく同じ順番・同じ形で並べています。");
+    expect(note).toHaveTextContent("6つの分野を、回答に関係なく同じ順番・同じ形で並べています。");
     expect(note).toHaveTextContent("同じ分野の質問が2問以上あるときは、その分野の最初の質問にだけリンクを出します。");
     expect(note).toHaveTextContent("政策比較のデータは架空です。");
+  });
+
+  it("説明の文の分野の数は、渡した質問セットの実際の分野の数（前半の6問だけのセットでは3つ）", () => {
+    start(FIRST_SIX_SET, { policyLinks: true });
+    answerAll(Array.from({ length: 6 }, () => "同程度"));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[data-policy-link]"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/comparison/POPULATION_REVITALIZATION",
+      "/comparison/DISASTER_PREVENTION",
+      "/comparison/EDUCATION_CHILDCARE",
+    ]);
+    const note = document.querySelector("[data-policy-links-note='true']");
+    expect(note).toHaveTextContent("3つの分野を、回答に関係なく同じ順番・同じ形で並べています。");
     expect(note?.textContent ?? "").not.toContain("6つの分野");
   });
 });

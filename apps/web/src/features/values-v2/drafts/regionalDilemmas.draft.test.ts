@@ -13,9 +13,9 @@ import type { DilemmaAnswer, DilemmaAnswers, UiAxisResult, UiDilemmaQuestion, Ui
 import { DRAFT_REGIONAL_DILEMMAS, DRAFT_THEME_IDS } from "./regionalDilemmas.draft.js";
 
 /*
- * 地域課題に基づく v2 の質問の下書き（未承認。3テーマに4問ずつ、12問）の検査。下書きを画面へ反映する前の確認で、承認の代わりにはならない。
- * 1. 構造: クイック版の3テーマに4問ずつ。各軸が4問に現れ、2回はA側、2回はB側（既存の計算の前提）。
- *    12問が比べる軸の組はすべて違い、どの軸も3テーマすべてに出る（1つのテーマに偏らない）。
+ * 地域課題に基づく v2 の質問の下書き（未承認。6テーマに2問ずつ、12問）の検査。下書きを画面へ反映する前の確認で、承認の代わりにはならない。
+ * 1. 構造: 6テーマに2問ずつ。各軸が4問に現れ、2回はA側、2回はB側（既存の計算の前提）。
+ *    12問が比べる軸の組はすべて違い、どの軸も3つ以上のテーマに出る（1つのテーマに偏らない）。
  * 2. 計算: 既存の computeValueAxes をそのまま使う。全問同じ答え、全問スキップ、答え直し、AとBの入れ替えでの性質を、
  *    仕様（records/values-v2-axis-analysis.md の2と3）から書いた式と比べる（属性テスト）。
  * 3. 中立性: (a) v2 の仮データと同じ文の検査に、地名、漢数字、軸の名前などを足したもの。
@@ -25,7 +25,7 @@ import { DRAFT_REGIONAL_DILEMMAS, DRAFT_THEME_IDS } from "./regionalDilemmas.dra
 
 const DRAFT = DRAFT_REGIONAL_DILEMMAS;
 /** 1つのテーマの質問の数 */
-const PER_THEME = 4;
+const PER_THEME = 2;
 /** 各軸が考え方A側（とB側）に出る回数 */
 const PER_SIDE = 2;
 const REPOSITORY = new URL("../../../../../../", import.meta.url);
@@ -134,8 +134,17 @@ function pairOf(question: UiDilemmaQuestion): string {
 }
 
 describe("地域課題に基づく v2 の質問の下書き（未承認）: 構造", () => {
-  it("クイック版の3テーマに4問ずつ、人口減少・地域活性化 → 防災 → 教育・子育て の順に並ぶ。デモの質問とは別のIDで、デモ用の表示のまま", () => {
-    expect(DRAFT_THEME_IDS).toEqual(["POPULATION_REVITALIZATION", "DISASTER_PREVENTION", "EDUCATION_CHILDCARE"]);
+  it("6テーマに2問ずつ、人口減少・地域活性化 → 防災 → 教育・子育て → 地域交通 → 地域経済・雇用 → 医療・福祉 の順に並ぶ。デモの質問とは別のIDで、デモ用の表示のまま", () => {
+    expect(DRAFT_THEME_IDS).toEqual([
+      "POPULATION_REVITALIZATION",
+      "DISASTER_PREVENTION",
+      "EDUCATION_CHILDCARE",
+      "TRANSPORT",
+      "ECONOMY_EMPLOYMENT",
+      "HEALTHCARE_WELFARE",
+    ]);
+    // 契約の6テーマを、すべて使う
+    expect([...DRAFT_THEME_IDS].sort()).toEqual([...THEME_IDS].sort());
     expect(DRAFT).toHaveLength(DRAFT_THEME_IDS.length * PER_THEME);
     expect(DRAFT.map((question) => question.themeId)).toEqual(
       DRAFT_THEME_IDS.flatMap((themeId) => Array.from({ length: PER_THEME }, () => themeId)),
@@ -183,25 +192,38 @@ describe("地域課題に基づく v2 の質問の下書き（未承認）: 構�
     expect([...reached].sort()).toEqual(UI_VALUE_AXES.map((axis) => axis.axisId).sort());
   });
 
-  it("どの軸も3テーマすべてに出る（1つのテーマに出るのは2回まで）", () => {
+  it("どの軸も3つ以上のテーマに出る。同じテーマで同じ軸が2回出るのは、教育・子育ての個人の可能性（既存の2問）だけ", () => {
     for (const axis of UI_VALUE_AXES) {
-      const counts = DRAFT_THEME_IDS.map(
-        (themeId) => linksOf(axis.axisId).filter(({ question }) => question.themeId === themeId).length,
-      );
-      expect(counts.every((count) => count >= 1 && count <= 2), `${axis.axisId} ${counts.join(",")}`).toBe(true);
+      const themes = new Set(linksOf(axis.axisId).map(({ question }) => question.themeId));
+      expect(themes.size, axis.axisId).toBeGreaterThanOrEqual(3);
     }
+    const repeated = DRAFT_THEME_IDS.flatMap((themeId) =>
+      UI_VALUE_AXES.filter(
+        (axis) => linksOf(axis.axisId).filter(({ question }) => question.themeId === themeId).length > 1,
+      ).map((axis) => `${themeId}:${axis.axisId}`),
+    );
+    expect(repeated).toEqual(["EDUCATION_CHILDCARE:OPPORTUNITY"]);
   });
 
-  it("前半の6問（2026-11-30の下書き）は、12問の各テーマの前半2問として、文面も軸も変えずに残っている", () => {
-    const earlier = [
-      "draft-v2-population-services",
-      "draft-v2-population-horizon",
-      "draft-v2-disaster-evacuation",
-      "draft-v2-disaster-priority",
-      "draft-v2-education-schools",
-      "draft-v2-education-support",
-    ];
-    expect(DRAFT.filter((_, index) => index % PER_THEME < 2).map((question) => question.questionId)).toEqual(earlier);
+  it("既存の6問（2026-11-30の下書き）は前半の6問として、IDも軸の向きも変えずに残り、足した6問は3テーマ×4問の試作で足した6問の軸の組と向きを使う", () => {
+    const axesOf = (question: UiDilemmaQuestion) => [question.questionId, question.optionA.valueAxisId, question.optionB.valueAxisId];
+    expect(DRAFT.slice(0, 6).map(axesOf)).toEqual([
+      ["draft-v2-population-services", "INFRASTRUCTURE", "FAIRNESS"],
+      ["draft-v2-population-horizon", "FUTURE", "STABILITY"],
+      ["draft-v2-disaster-evacuation", "COMMUNITY", "INFRASTRUCTURE"],
+      ["draft-v2-disaster-priority", "FAIRNESS", "FUTURE"],
+      ["draft-v2-education-schools", "OPPORTUNITY", "COMMUNITY"],
+      ["draft-v2-education-support", "STABILITY", "OPPORTUNITY"],
+    ]);
+    // 括弧内は、もとにした試作の質問（2026-12-04）
+    expect(DRAFT.slice(6).map(axesOf)).toEqual([
+      ["draft-v2-transport-support", "COMMUNITY", "STABILITY"], // （身近な店と移動）
+      ["draft-v2-transport-future", "INFRASTRUCTURE", "FUTURE"], // （学びの環境）
+      ["draft-v2-economy-jobs", "FUTURE", "OPPORTUNITY"], // （働く場）
+      ["draft-v2-economy-support", "FAIRNESS", "COMMUNITY"], // （学びの内容）
+      ["draft-v2-healthcare-burden", "STABILITY", "INFRASTRUCTURE"], // （地震への備え）
+      ["draft-v2-healthcare-workers", "OPPORTUNITY", "FAIRNESS"], // （防災の学び）
+    ]);
   });
 });
 

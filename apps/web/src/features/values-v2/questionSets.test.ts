@@ -120,8 +120,8 @@ describe("公開の画面で使う質問セット", () => {
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: same })).toEqual(
       expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_SIDES_UNBALANCED"]),
     );
-    // 仮データ（各軸1回ずつ）と下書きの12問（各軸2回ずつ）を混ぜると、軸ごとの回数がそろわない
-    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [...DEMO_DILEMMAS, ...DRAFT_REGIONAL_DILEMMAS.slice(0, 6)] })).toContain(
+    // 仮データ（各軸1回ずつ）に下書きの3問を足すと、軸ごとの回数がそろわない
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [...DEMO_DILEMMAS, ...DRAFT_REGIONAL_DILEMMAS.slice(0, 3)] })).toContain(
       "AXIS_SIDES_UNBALANCED",
     );
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [] })).toEqual(["NO_QUESTIONS"]);
@@ -143,21 +143,25 @@ describe("質問セットの状態ごとの表示と、テーマのまとめ方"
     expect(QUESTION_SET_LABELS.APPROVED).toEqual({ badge: null, banner: null, noticeTag: null, notice: null });
   });
 
-  it("テーマは重ねずに最初に出てくる順で数える（DEMO は6テーマに1問ずつ、DRAFT は3テーマに4問ずつ）", () => {
+  it("テーマは重ねずに最初に出てくる順で数える（DEMO は6テーマに1問ずつ、DRAFT は6テーマに2問ずつ）", () => {
     expect(themesOf(DEMO_DILEMMAS).map((theme) => [theme.themeId, theme.firstIndex, theme.count])).toEqual(
       DEMO_DILEMMAS.map((question, index) => [question.themeId, index, 1]),
     );
     expect(themesOf(DRAFT_REGIONAL_DILEMMAS).map((theme) => [theme.themeLabel, theme.firstIndex, theme.count])).toEqual([
-      ["人口減少・地域活性化", 0, 4],
-      ["防災", 4, 4],
-      ["教育・子育て", 8, 4],
+      ["人口減少・地域活性化", 0, 2],
+      ["防災", 2, 2],
+      ["教育・子育て", 4, 2],
+      ["地域交通", 6, 2],
+      ["地域経済・雇用", 8, 2],
+      ["医療・福祉", 10, 2],
     ]);
   });
 
-  it("軸がA側とB側に出る回数は、DEMO が1回ずつ、DRAFT の12問が2回ずつ。回数がそろわないときは null", () => {
+  it("軸がA側とB側に出る回数は、DEMO が1回ずつ、DRAFT の12問が2回ずつ（前半の6問だけなら1回ずつ）。回数がそろわないときは null", () => {
     expect(axisSideCountOf(DEMO_DILEMMAS)).toBe(1);
     expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS)).toBe(2);
-    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS.slice(0, 6))).toBeNull();
+    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS.slice(0, 6))).toBe(1);
+    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS.slice(0, 3))).toBeNull();
     expect(axisSideCountOf([])).toBeNull();
   });
 });
