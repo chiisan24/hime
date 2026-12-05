@@ -487,3 +487,66 @@ describe("1つの軸の質問が、同じテーマに2問以上あるとき（12
     );
   });
 });
+
+describe("1つの軸の質問が3問以上あるとき（12問の下書きなど）の傾き0", () => {
+  // 公平性が出る質問を3問にした写し: 0 地域交通（公平性A）、3 医療・福祉（公平性B）に、0 の写しの防災の質問（公平性A）を足す
+  const [transport] = DEMO_DILEMMAS;
+  if (transport === undefined) {
+    throw new Error("the demo questions are missing");
+  }
+  const THREE = [
+    ...DEMO_DILEMMAS,
+    { ...transport, questionId: "copy-disaster-fairness", themeId: "DISASTER_PREVENTION" as const, themeLabel: "防災" },
+  ];
+
+  function narrateThree(first: Key, fourth: Key, added: Key): AxisNarrative {
+    const answers: Record<string, DilemmaAnswer> = {};
+    for (const [index, key] of [
+      [0, first],
+      [3, fourth],
+      [6, added],
+    ] as const) {
+      const code = CODES[key];
+      const question = THREE[index];
+      if (code !== undefined && question !== undefined) {
+        answers[question.questionId] = code;
+      }
+    }
+    const analysis = analyzeValueAxes({ questions: THREE, axes: UI_VALUE_AXES, answers });
+    if (analysis.status !== "ANALYZED") {
+      throw new Error("the copied questions must be analyzable");
+    }
+    const trace = traceAxisAnswers(THREE, UI_VALUE_AXES, answers).find((item) => item.axis.axisId === "FAIRNESS");
+    if (trace === undefined) {
+      throw new Error("missing axis FAIRNESS");
+    }
+    const value = analysis.values.find((item) => item.axisId === "FAIRNESS");
+    expect(value).toMatchObject({ state: "DETERMINED", level: 0, usableQuestions: 3 });
+    return narrateAxis({ axis: trace.axis, axes: UI_VALUE_AXES, value, links: trace.links });
+  }
+
+  it("片側をやや選んだ1問のほかが「同程度」で傾き0になったときは、選んだ方向が分かれたとは書かず、同程度の回答で0になったと述べる", () => {
+    // +1、0、0（3問）→ 0。2問の軸なら、+1、0 は +1 になり、この形は起きない
+    const narrative = narrateThree("AL", "BA", "BA");
+    expect(narrative.kind).toBe("MOSTLY_BALANCED");
+    expect(narrative.detail).toBe(
+      "地域交通では、公平な利用機会をやや優先しました。医療・福祉や防災では、どちらの選択肢も同程度と回答したため、傾きが0になりました。",
+    );
+    expect(narrative.detail).not.toContain("方向が分かれています");
+    expect(narrative.offsetNote).toBeNull();
+    // 比べた相手の側をやや選んだときも同じ
+    const other = narrateThree("BL", "BA", "BA");
+    expect(other.kind).toBe("MOSTLY_BALANCED");
+    expect(other.detail).toBe(
+      "地域交通では、暮らしの安定をやや優先しました。医療・福祉や防災では、どちらの選択肢も同程度と回答したため、傾きが0になりました。",
+    );
+  });
+
+  it("両方の側を選んで傾き0になったときは、これまでどおり、選んだ方向が分かれたと述べる", () => {
+    // +2、−1、0 → 合計 +1（3問）→ 0
+    const narrative = narrateThree("AS", "AL", "BA");
+    expect(narrative.kind).toBe("OFFSET");
+    expect(narrative.detail).toContain("質問によって選んだ方向が分かれています。");
+    expect(narrative.offsetNote).not.toBeNull();
+  });
+});
