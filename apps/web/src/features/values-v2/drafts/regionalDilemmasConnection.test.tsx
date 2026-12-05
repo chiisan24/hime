@@ -112,7 +112,7 @@ describe("下書きの質問セット（DRAFT、12問）を地域価値観診断
       choose("同程度");
       fireEvent.click(nextButton());
     });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("あなたの地域課題マップ");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("あなたの価値観マップ");
   });
 
   it("全問「Aを強く重視」では、6軸とも4問から傾き0になり、傾き0の注記が出る。各軸に、A側とB側の質問が2問ずつ対応し、説明の文もその数を書く", () => {
@@ -124,8 +124,10 @@ describe("下書きの質問セット（DRAFT、12問）を地域価値観診断
     expect(document.querySelector("[data-radar-all-zero='true']")).toHaveTextContent(
       "強く選ばれた質問と、比べた相手が強く選ばれた質問が2問ずつになるため",
     );
+    // PR #25 の結果画面では、レーダーの欄の「どの考え方も、…つの質問に…」の文はなくなった。質問の数を述べる文は、
+    // 「0になる理由」（上の注記）と「詳しい分析」（下の軸ごとの欄）にだけあり、どちらも12問の数で書く
     const radar = screen.getByRole("region", { name: "価値観レーダー" });
-    expect(radar).toHaveTextContent("どの考え方も、4つの質問に考え方Aまたは考え方Bとして出てきます。");
+    expect(radar.textContent ?? "").not.toMatch(/1問ずつ|2つの質問/u);
     const trace = screen.getByRole("region", { name: "6つの考え方（価値観の軸）" });
     expect(trace).toHaveTextContent("どの軸も4つの質問に、2回は考え方A、2回は考え方Bとして出てきます。");
     for (const axis of UI_VALUE_AXES) {

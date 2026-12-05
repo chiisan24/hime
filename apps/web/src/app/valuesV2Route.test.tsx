@@ -222,7 +222,7 @@ describe("ホーム画面の地域価値観診断の入口（1枚）", () => {
     }
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" }),
+      screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" }),
     ).toBeInTheDocument();
     expectDemoAndNeutralityLabels();
     const radar = screen.getByRole("region", { name: "価値観レーダー" });
@@ -334,7 +334,7 @@ describe("診断結果から政策比較へのリンク", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "この分野の政策を見る（防災）" }));
     expect(screen.getByRole("heading", { level: 1, name: "政策比較" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 1, name: "あなたの地域課題マップ" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: "あなたの価値観マップ" })).not.toBeInTheDocument();
   });
 
   it.each([VALUES_PATH, COMPAT_PATH])("%s の診断の開始画面と質問の画面には、政策比較へのリンクを出さない", (path) => {

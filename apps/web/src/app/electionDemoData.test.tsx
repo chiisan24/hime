@@ -415,7 +415,7 @@ describe.each([
       const region = screen.getByRole("region", { name: label });
       expect(within(region).getAllByRole("article")).toHaveLength(candidates.length);
       // 診断の結果（回答や6軸の内容）は、比較の画面に持ち込まれない
-      expect(document.body.textContent).not.toMatch(/あなたの地域課題マップ|6軸|回答/u);
+      expect(document.body.textContent).not.toMatch(/あなたの価値観マップ|6軸|回答/u);
       expect(bodyTextWithoutDeclaration()).not.toMatch(FORBIDDEN);
 
       // 共通ナビの「候補者」から一覧へ、一覧から候補者詳細へ進める

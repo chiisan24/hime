@@ -117,7 +117,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   it("結果画面にも中立性の点検前であることを出し、分析できた軸がどれも0のときは、0が中立や「同程度」の意味ではないと注記する", () => {
     start();
     answerAll(Array.from({ length: 6 }, () => "Aを強く重視"));
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(document.querySelector("[data-provisional-axes='true']")).toHaveTextContent("中立性の点検前");
     expect(screen.getAllByRole("note")).toHaveLength(1);
 
@@ -176,7 +176,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
       choose("Aをやや重視");
       fireEvent.click(nextButton());
     });
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
   });
 
   it("初期状態は未回答で、中央の「同程度」も選ばれておらず、未回答では次へ進まない", () => {
@@ -231,7 +231,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
       }
     }
 
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中5問に回答しました（スキップ 1問）");
 
     const [transport, education, economy, healthcare] = DEMO_DILEMMAS;
@@ -331,7 +331,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
     fireEvent.click(returnButton);
 
     // 残りの5問を通らずに結果へ戻り、見出しにフォーカスを移す
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(document.activeElement).toBe(heading());
     expect(mapItem(transport.questionId)).toHaveAttribute("data-answer", "B_STRONG");
     expect(mapItem(education.questionId)).toHaveAttribute("data-answer", "A_STRONG");
@@ -370,7 +370,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
     expect(screen.queryByRole("button", { name: "結果に戻る" })).not.toBeInTheDocument();
     expect(nextButton()).toHaveTextContent("結果を見る");
     fireEvent.click(nextButton());
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
 
     // 最初からやり直すと、答え直しではなくなる
     fireEvent.click(screen.getByRole("button", { name: /最初からやり直す/u }));
@@ -388,7 +388,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
       .filter((element) => (element.tagName === "H1" || element.tagName === "H2") && element.closest("dialog") === null)
       .map((element) => element.textContent);
     expect(headings).toEqual([
-      "あなたの地域課題マップ",
+      "あなたの価値観マップ",
       "価値観レーダー",
       "6つの考え方（価値観の軸）",
       "地域課題ごとの回答の振り返り",
@@ -688,7 +688,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
     for (let index = 1; index <= 6; index += 1) {
       fireEvent.click(nextButton());
     }
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(received.at(-1)?.[transport.questionId]).toBe("B_STRONG");
     const after = Array.from(radar().querySelectorAll("polygon[data-result]")).map((polygon) =>
       polygon.getAttribute("points"),
@@ -770,7 +770,7 @@ describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
     start();
     answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
 
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(screen.queryAllByRole("link")).toHaveLength(0);
     expect(document.querySelector("[data-policy-links-note]")).toBeNull();
     expect(document.body).not.toHaveTextContent("この分野の政策を見る");
@@ -869,7 +869,7 @@ describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
     for (let index = 1; index <= 6; index += 1) {
       fireEvent.click(nextButton());
     }
-    expect(heading()).toHaveTextContent("あなたの地域課題マップ");
+    expect(heading()).toHaveTextContent("あなたの価値観マップ");
     expect(mapItem(transport.questionId)).toHaveAttribute("data-answer", "B_STRONG");
     expect(policyLinks()).toHaveLength(6);
 

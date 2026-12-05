@@ -118,8 +118,8 @@ describe("地域の傾向調査の協力のお願い（試作）", () => {
     expect(section).toHaveTextContent(TITLE);
     expect(section).toHaveTextContent("試作（送信しません）");
     expect(section).toHaveTextContent("協力しなくても、診断の結果はそのまま見られます。");
-    // 結果画面（地域課題マップ）のあとに出る
-    const heading = screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" });
+    // 結果画面（見出しは PR #25 で「あなたの価値観マップ」になった）のあとに出る
+    const heading = screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" });
     expect(heading.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expectNothingSentOrStored();
   });
@@ -127,7 +127,7 @@ describe("地域の傾向調査の協力のお願い（試作）", () => {
   it("公開の画面と同じく、渡さないときは結果画面に何も足さない", () => {
     render(<ValuesDiagnosisV2 questionSet={SET} />);
     answerDiagnosis();
-    expect(screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" })).toBeInTheDocument();
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
     expect(document.querySelector("[data-result-extra]")).toBeNull();
   });
@@ -150,7 +150,7 @@ describe("地域の傾向調査の協力のお願い（試作）", () => {
     fireEvent.click(screen.getByRole("button", { name: "協力しない" }));
     expect(surveySection()).toHaveTextContent("協力しないことにしました。何も送っていません。");
     // やめても、診断の結果はそのまま
-    expect(screen.getByRole("heading", { level: 1, name: "あなたの地域課題マップ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" })).toBeInTheDocument();
     expectNothingSentOrStored();
   });
 
