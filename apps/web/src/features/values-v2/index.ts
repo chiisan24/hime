@@ -16,6 +16,7 @@ export {
 } from "./axisAnalysis.js";
 export {
   DEMO_QUESTION_SET,
+  DEMO_QUESTION_SET_12,
   PUBLIC_QUESTION_SET,
   publicationIssuesOf,
   publicQuestionSetOf,

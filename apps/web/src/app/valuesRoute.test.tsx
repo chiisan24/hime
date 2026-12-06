@@ -17,7 +17,7 @@ import { AppRoutes as VisitorAppRoutes } from "./visitor/routes.js";
  * v1 の画面（価値観マップ）はルートから外し、v1 の画面のテストは features/values に残している。
  * - /values では2022年選挙専用の表示（過去選挙表示・データ種別・フッター）を出さない。
  * - ローカル限定表示、共通ナビ（5項目）、戻る操作は保つ。
- * - ホームの入口カードから診断を始め、6問に答えて、回答から計算した結果を表示できる。
+ * - ホームの入口カードから診断を始め、12問に答えて、回答から計算した結果を表示できる。
  */
 
 const LOCAL_ONLY_TEXT = "デモ版・コンテスト審査用の試作アプリです";
@@ -144,7 +144,7 @@ describe("ホーム画面の価値観診断の入口", () => {
     expect(navigationHrefs()).toEqual(VISITOR_NAV_HREFS);
   });
 
-  it("入口カードから診断を始め、6問に答えると、回答から計算した結果を表示する（スキップと「同程度」を含む）", () => {
+  it("入口カードから診断を始め、12問に答えると、回答から計算した結果を表示する（スキップと「同程度」を含む）", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
     fireEvent.click(screen.getByRole("link", { name: "診断をはじめる" }));
@@ -152,9 +152,9 @@ describe("ホーム画面の価値観診断の入口", () => {
     expectElectionIndependentShell();
 
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
-    const plan = ["Aを強く重視", "Bをやや重視", "skip", "同程度", "Aをやや重視", "Bを強く重視"];
+    const plan = ["Aを強く重視", "Bをやや重視", "skip", "同程度", "Aをやや重視", "Bを強く重視", "Aを強く重視", "Bをやや重視", "同程度", "Aをやや重視", "Bを強く重視", "同程度"];
     plan.forEach((step, index) => {
-      expect(screen.getByText(/6問中/u)).toHaveTextContent(`6問中 ${index + 1}問目`);
+      expect(screen.getByText(/12問中/u)).toHaveTextContent(`12問中 ${index + 1}問目`);
       if (step === "skip") {
         fireEvent.click(screen.getByRole("button", { name: "スキップ" }));
       } else {
@@ -166,7 +166,7 @@ describe("ホーム画面の価値観診断の入口", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("status")[0]).toHaveTextContent("6問中5問に回答しました（スキップ 1問）");
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("12問中11問に回答しました（スキップ 1問）");
     expect(screen.getByRole("region", { name: "価値観レーダー" }).querySelector("figure")).toHaveAttribute(
       "data-radar-mode",
       "analysis",
