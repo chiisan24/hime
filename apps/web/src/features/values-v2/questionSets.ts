@@ -73,8 +73,7 @@ export type UiPublicationIssue =
   | `MISSING_APPROVAL_${UiApprovalGate}`
   | `INCOMPLETE_APPROVAL_${UiApprovalGate}`
   | "INVALID_QUESTIONS"
-  | "AXIS_SIDES_NOT_BALANCED"
-  | "AXIS_COUNTS_NOT_EQUAL";
+  | "AXIS_SIDES_UNBALANCED";
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -91,26 +90,34 @@ function isCompleteRecord(record: UiApprovalRecord): boolean {
 }
 
 /**
- * 結果画面とレーダーの前提を確かめる。計算が誤りにしないことと、次の2つ。
- * - どの軸も、考え方Aに出る回数と、考え方Bに出る回数が同じで、1回以上ある（A・Bの位置による偏りがない）。
- * - どの軸も、出る回数が同じ（軸によって、回答の根拠になる質問の数が違わない）。
- * 前提が崩れると、結果画面の「どの軸も、考え方Aとして○回、考え方Bとして○回出てきます」が誤りになる。
- * 質問の数や、軸ごとの回数（1回ずつ、2回ずつ）は固定しない。
+ * どの軸も、考え方A側と考え方B側に同じ回数ずつ出て、その回数がすべての軸で同じときの、片側の回数（1以上）。
+ * そうでないときは null。仮データ（6問）は1、地域課題の下書き（12問）は2。
+ * 結果画面の固定の文（「どの軸も2つの質問に、1回は考え方A、1回は考え方Bとして出てきます」など）は、この回数で書く。
+ */
+export function axisSideCountOf(
+  questions: readonly UiDilemmaQuestion[],
+  axes: readonly Readonly<{ axisId: string }>[] = UI_VALUE_AXES,
+): number | null {
+  const counts = axes.flatMap((axis) => [
+    questions.filter((question) => question.optionA.valueAxisId === axis.axisId).length,
+    questions.filter((question) => question.optionB.valueAxisId === axis.axisId).length,
+  ]);
+  const [first] = counts;
+  return first !== undefined && first >= 1 && counts.every((count) => count === first) ? first : null;
+}
+
+/**
+ * 結果画面とレーダーの前提（どの軸も考え方A側とB側に同じ回数ずつ出て、その回数がすべての軸で同じ）と、
+ * 計算が誤りにしないことを確かめる。前提が崩れると、全問を同じ段階で答えても0にならない軸ができ、
+ * 結果画面の固定の文（「どの軸も…、1回は考え方A、1回は考え方Bとして出てきます」）も誤りになる。
  */
 function structureIssuesOf(questions: readonly UiDilemmaQuestion[]): UiPublicationIssue[] {
   const issues: UiPublicationIssue[] = [];
   if (computeValueAxes({ questions, axes: UI_VALUE_AXES, answers: {} }).status !== "ANALYZED") {
     issues.push("INVALID_QUESTIONS");
   }
-  const counts = UI_VALUE_AXES.map((axis) => ({
-    a: questions.filter((question) => question.optionA.valueAxisId === axis.axisId).length,
-    b: questions.filter((question) => question.optionB.valueAxisId === axis.axisId).length,
-  }));
-  if (!counts.every((count) => count.a === count.b && count.a >= 1)) {
-    issues.push("AXIS_SIDES_NOT_BALANCED");
-  }
-  if (!counts.every((count) => count.a + count.b === (counts[0]?.a ?? 0) + (counts[0]?.b ?? 0))) {
-    issues.push("AXIS_COUNTS_NOT_EQUAL");
+  if (axisSideCountOf(questions) === null) {
+    issues.push("AXIS_SIDES_UNBALANCED");
   }
   return issues;
 }

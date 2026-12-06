@@ -106,17 +106,32 @@ describe("axisNarrative（12問版。1軸に4問）", () => {
           expect(narrative.offsetNote, context).toBeNull();
           continue;
         }
-        // 傾き0は、「同程度」だけの場合と、選び方が分かれて打ち消し合った場合を区別する
+        // 傾き0は、3つに分ける。
+        // - すべて「同程度」（BALANCED）
+        // - 選んだ方向が分かれて打ち消し合った（OFFSET。どちらの側も選んだ回答がある）
+        // - 片側を1問だけ「やや」選び、ほかは「同程度」で、丸めによって0になった（MOSTLY_BALANCED。方向は分かれていない）
         const contributions = value.state === "DETERMINED" ? usedContributions(axis, answers) : [];
-        if (contributions.every((contribution) => contribution === 0)) {
+        const towardThis = contributions.some((contribution) => contribution > 0);
+        const towardOther = contributions.some((contribution) => contribution < 0);
+        if (!towardThis && !towardOther) {
           expect(narrative.kind, context).toBe("BALANCED");
           expect(narrative.detail, context).toContain("同程度と回答");
           expect(narrative.detail, context).not.toContain("分かれています");
+          expect(narrative.detail, context).not.toContain("傾きが0");
           expect(narrative.offsetNote, context).toBeNull();
-        } else {
+        } else if (towardThis && towardOther) {
           expect(narrative.kind, context).toBe("OFFSET");
           expect(narrative.detail, context).toContain("分かれています");
           expect(narrative.offsetNote, context).toContain("0は、どちらも同程度と回答した、という意味ではありません");
+        } else {
+          expect(narrative.kind, context).toBe("MOSTLY_BALANCED");
+          // 選んだのは「やや」1問だけで、ほかはすべて「同程度」。方向が分かれたとは書かず、理由を述べる
+          expect(contributions.filter((contribution) => contribution !== 0)).toHaveLength(1);
+          expect(Math.abs(contributions.find((contribution) => contribution !== 0) ?? 0)).toBe(1);
+          expect(contributions.filter((contribution) => contribution === 0).length).toBeGreaterThanOrEqual(2);
+          expect(narrative.detail, context).toContain("同程度と回答したため、傾きが0になりました。");
+          expect(narrative.detail, context).not.toContain("分かれています");
+          expect(narrative.offsetNote, context).toBeNull();
         }
       }
     }
@@ -281,3 +296,72 @@ describe("axisNarrative（12問版。代表的な回答状態の文）", () => {
 });
 
 const QUESTION_ID_LIST = DEMO_DILEMMAS_12.map((question) => question.questionId);
+
+describe("axisNarrative（12問版。傾き0の3つの区別と、近い状態との境目）", () => {
+  const axis = UI_VALUE_AXES.find((candidate) => candidate.axisId === "FAIRNESS");
+  if (axis === undefined) {
+    throw new Error("no axis");
+  }
+  /** 公平性の4問（地域交通A、地域経済・雇用A、医療・福祉B、人口減少・地域活性化B）への、寄与のとおりの回答を作る */
+  const answersFor = (contributions: readonly (0 | 1 | -1 | 2 | -2)[]): DilemmaAnswers => {
+    const ids = ["demo-dilemma-transport", "demo-dilemma-economy-work", "demo-dilemma-healthcare", "demo-dilemma-population-activities"] as const;
+    const sides = ["A", "A", "B", "B"] as const;
+    const codeOf: Record<string, DilemmaAnswer> = { "2": "A_STRONG", "1": "A_LEAN", "0": "BALANCED", "-1": "B_LEAN", "-2": "B_STRONG" };
+    return Object.fromEntries(
+      ids.map((id, index) => {
+        const contribution = contributions[index] ?? 0;
+        const signed = sides[index] === "A" ? contribution : -contribution;
+        return [id, codeOf[String(signed)] as DilemmaAnswer];
+      }),
+    );
+  };
+  const narrativeFor = (contributions: readonly (0 | 1 | -1 | 2 | -2)[]) => narrate(axis, answersFor(contributions)).narrative;
+
+  it("MOSTLY_BALANCED: 片側を「やや」1問だけ選び、ほかの3問が「同程度」だと、25点で水準0。方向が分かれたとは書かず、同程度で0になったと述べる", () => {
+    const own = narrativeFor([1, 0, 0, 0]);
+    expect(own.kind).toBe("MOSTLY_BALANCED");
+    expect(own.detail).toBe(
+      "地域交通では、公平な利用機会をやや優先しました。地域経済・雇用、医療・福祉や人口減少・地域活性化では、どちらの選択肢も同程度と回答したため、傾きが0になりました。",
+    );
+    expect(own.offsetNote).toBeNull();
+    const other = narrativeFor([0, -1, 0, 0]);
+    expect(other.kind).toBe("MOSTLY_BALANCED");
+    expect(other.detail).toBe(
+      "地域経済・雇用では、公平な利用機会よりも学びや挑戦の機会をやや優先しました。地域交通、医療・福祉や人口減少・地域活性化では、どちらの選択肢も同程度と回答したため、傾きが0になりました。",
+    );
+  });
+
+  it("MOSTLY_BALANCED の境目: 3問に答えて1問がスキップのときも同じ（33点）。「強く」1問や、「やや」2問になると、0にならない", () => {
+    const skipped = { ...answersFor([1, 0, 0, 0]), "demo-dilemma-population-activities": "SKIPPED" as const };
+    const three = narrate(axis, skipped).narrative;
+    expect(three.kind).toBe("MOSTLY_BALANCED");
+    // 「強く」1問と同程度3問は 50 点で水準+1（0ではない）
+    expect(narrativeFor([2, 0, 0, 0]).kind).toBe("LEAN_THIS");
+    // 「やや」2問と同程度2問も 50 点で水準+1
+    expect(narrativeFor([1, 1, 0, 0]).kind).toBe("LEAN_THIS");
+    // 答えが1問だけのとき、「やや」は 100 点で水準+1（参考程度）
+    const single = narrate(axis, { "demo-dilemma-transport": "A_LEAN" }).narrative;
+    expect(single.kind).toBe("LEAN_THIS");
+    expect(single.limited).toBe(true);
+  });
+
+  it("同程度（BALANCED）、打ち消し（OFFSET）、丸めによる0（MOSTLY_BALANCED）、回答不足、分析不能は、互いに区別される", () => {
+    expect(narrativeFor([0, 0, 0, 0]).kind).toBe("BALANCED");
+    expect(narrativeFor([2, -2, 0, 0]).kind).toBe("OFFSET");
+    expect(narrativeFor([1, 0, 0, 0]).kind).toBe("MOSTLY_BALANCED");
+    const limited = narrate(axis, { "demo-dilemma-transport": "BALANCED" }).narrative;
+    expect(limited.kind).toBe("BALANCED");
+    expect(limited.limited).toBe(true);
+    expect(narrate(axis, {}).narrative.kind).toBe("UNDETERMINED");
+    expect(narrate(axis, Object.fromEntries(QUESTION_ID_LIST.map((id) => [id, "SKIPPED" as const]))).narrative.kind).toBe("UNDETERMINED");
+    // 5つの状態の文は、すべて異なる
+    const texts = [
+      narrativeFor([0, 0, 0, 0]).detail,
+      narrativeFor([2, -2, 0, 0]).detail,
+      narrativeFor([1, 0, 0, 0]).detail,
+      limited.detail,
+      narrate(axis, {}).narrative.detail,
+    ];
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+});

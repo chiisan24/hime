@@ -9,6 +9,7 @@ import { DEMO_DILEMMAS } from "./demoDilemmas.js";
 import { DEMO_DILEMMAS_12 } from "./demoDilemmas12.js";
 import { DRAFT_REGIONAL_DILEMMAS, REGIONAL_DRAFT_QUESTION_SET } from "./drafts/regionalDilemmas.draft.js";
 import {
+  axisSideCountOf,
   DEMO_QUESTION_SET,
   DEMO_QUESTION_SET_12,
   PUBLIC_QUESTION_SET,
@@ -109,18 +110,22 @@ describe("公開の画面で使う質問セット", () => {
     expect(publicQuestionSetOf(approved)).toBe(approved);
   });
 
-  it("結果画面の前提（どの軸も、考え方AとBに同じ回数ずつ出て、軸ごとの回数が同じ）が崩れたセットは、状態によらず使えない", () => {
+  it("結果画面の前提（どの軸も考え方A側とB側に同じ回数ずつ出て、その回数がすべての軸で同じ）が崩れたセットは、状態によらず使えない", () => {
     const [first, second, ...rest] = DEMO_DILEMMAS;
     if (first === undefined || second === undefined) {
       throw new Error("the demo questions are incomplete");
     }
     // 2問目の考え方Aを1問目と同じ軸にする（その軸がA側に2回、元の軸がA側に0回）
     const twice = [first, { ...second, optionA: { ...second.optionA, valueAxisId: first.optionA.valueAxisId } }, ...rest];
-    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: twice })).toContain("AXIS_SIDES_NOT_BALANCED");
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: twice })).toContain("AXIS_SIDES_UNBALANCED");
     // 1問目の考え方AとBを同じ軸にする（計算が誤りとして断る）
     const same = [{ ...first, optionB: { ...first.optionB, valueAxisId: first.optionA.valueAxisId } }, second, ...rest];
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: same })).toEqual(
-      expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_SIDES_NOT_BALANCED"]),
+      expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_SIDES_UNBALANCED"]),
+    );
+    // 仮データ（各軸1回ずつ）に下書きの3問を足すと、軸ごとの回数がそろわない
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [...DEMO_DILEMMAS, ...DRAFT_REGIONAL_DILEMMAS.slice(0, 3)] })).toContain(
+      "AXIS_SIDES_UNBALANCED",
     );
     // 公平性と暮らしの安定だけが、A側にもB側にも1回ずつ多く出る（A・Bは同じ回数だが、軸ごとの回数が違う）
     const uneven = [
@@ -128,7 +133,7 @@ describe("公開の画面で使う質問セット", () => {
       { ...first, questionId: "test-extra-1", optionA: { ...first.optionA, valueAxisId: "FAIRNESS" as const }, optionB: { ...first.optionB, valueAxisId: "STABILITY" as const } },
       { ...first, questionId: "test-extra-2", optionA: { ...first.optionA, valueAxisId: "STABILITY" as const }, optionB: { ...first.optionB, valueAxisId: "FAIRNESS" as const } },
     ];
-    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: uneven })).toEqual(["AXIS_COUNTS_NOT_EQUAL"]);
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: uneven })).toEqual(["AXIS_SIDES_UNBALANCED"]);
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [] })).toEqual(["NO_QUESTIONS"]);
     // DEMO に架空データの印のない質問が混ざると使えない
     expect(
@@ -155,7 +160,7 @@ describe("質問セットの状態ごとの表示と、テーマのまとめ方"
     expect(QUESTION_SET_LABELS.APPROVED).toEqual({ badge: null, banner: null, noticeTag: null, notice: null });
   });
 
-  it("テーマは重ねずに最初に出てくる順で数える（6問版は6テーマに1問ずつ、12問版は6テーマに2問ずつ、DRAFT は3テーマに2問ずつ）", () => {
+  it("テーマは重ねずに最初に出てくる順で数える（6問版は6テーマに1問ずつ、12問版は6テーマに2問ずつ、DRAFT も6テーマに2問ずつ）", () => {
     expect(themesOf(DEMO_DILEMMAS_12).map((theme) => [theme.themeId, theme.firstIndex, theme.count])).toEqual(
       themesOf(DEMO_DILEMMAS).map((theme, index) => [theme.themeId, index * 2, 2]),
     );
@@ -166,7 +171,18 @@ describe("質問セットの状態ごとの表示と、テーマのまとめ方"
       ["人口減少・地域活性化", 0, 2],
       ["防災", 2, 2],
       ["教育・子育て", 4, 2],
+      ["地域交通", 6, 2],
+      ["地域経済・雇用", 8, 2],
+      ["医療・福祉", 10, 2],
     ]);
+  });
+
+  it("軸がA側とB側に出る回数は、DEMO が1回ずつ、DRAFT の12問が2回ずつ（前半の6問だけなら1回ずつ）。回数がそろわないときは null", () => {
+    expect(axisSideCountOf(DEMO_DILEMMAS)).toBe(1);
+    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS)).toBe(2);
+    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS.slice(0, 6))).toBe(1);
+    expect(axisSideCountOf(DRAFT_REGIONAL_DILEMMAS.slice(0, 3))).toBeNull();
+    expect(axisSideCountOf([])).toBeNull();
   });
 });
 
@@ -249,10 +265,21 @@ describe("未承認の質問（DRAFT）は公開のビルドに入らない", ()
     );
   });
 
-  it("下書き（features/values-v2/drafts/）、ローカル専用のプレビュー、テストのファイルには届かない", () => {
+  it("下書き（features/values-v2/drafts/）、地域の傾向調査の試作（features/values-survey/）、ローカル専用のプレビュー、テストのファイルには届かない", () => {
     expect(reachable.filter((file) => file.startsWith("src/features/values-v2/drafts/"))).toEqual([]);
+    expect(reachable.filter((file) => file.startsWith("src/features/values-survey/"))).toEqual([]);
     expect(reachable.filter((file) => file.startsWith("src/features/values-v2/preview/"))).toEqual([]);
     expect(reachable.filter((file) => /\.test\.tsx?$/u.test(file))).toEqual([]);
+  });
+
+  it("届くファイルのどれにも、地域の傾向調査の試作の画面の文（お願い、同意のボタン、年代の区分）が書かれていない", () => {
+    const texts = ["地域の傾向調査への協力のお願い", "同意して回答する", "18〜29歳", "地域の傾向調査の集計"];
+    for (const file of reachable) {
+      const source = readFileSync(path.join(WEB_ROOT, file), "utf8");
+      for (const text of texts) {
+        expect(source.includes(text), `${file}: ${text}`).toBe(false);
+      }
+    }
   });
 
   it("届くファイルのどれにも、下書きの状況文と考え方の文が書かれていない（写して公開していない）", () => {

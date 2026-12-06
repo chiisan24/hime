@@ -63,6 +63,11 @@ export type AxisNarrativeKind =
   | "LEAN_THIS" // この軸をやや重視した
   | "BALANCED" // 使った回答がすべて「同程度」
   | "OFFSET" // 質問によって選び方が分かれ、打ち消し合って傾きが0（回答の内訳で確かめられたときだけ）
+  /**
+   * 傾きは0だが、選び方は分かれていない。片側を選んだ回答のほかは「同程度」で、あわせると0になった（例: +1, 0, 0）。
+   * 1つの軸に3問以上あるとき（12問の下書きなど）だけ起きる。2問以下の軸では、片側だけを選ぶと必ず ±1 以上になる
+   */
+  | "MOSTLY_BALANCED"
   | "ZERO_UNVERIFIED" // 傾きは0だが、内訳を確かめられない（差し替えた分析など）
   | "LEAN_OTHER" // 比べた相手の考え方をやや重視した
   | "STRONG_OTHER" // 比べた相手の考え方を強く重視した
@@ -130,6 +135,11 @@ function joinPhrases(phrases: readonly string[]): string {
   return phrases.length === 2 ? `${phrases[0]}と${phrases[1]}` : phrases.join("、");
 }
 
+/** 重なりを除く（出てきた順を保つ）。同じテーマの質問が2問以上ある軸（12問の下書きなど）で、テーマ名を1回だけ挙げるために使う */
+function unique(names: readonly string[]): readonly string[] {
+  return names.filter((name, index) => names.indexOf(name) === index);
+}
+
 /** 折りたたみの1行。比べた相手と、選んだ強さを名前で述べる */
 function rowTextOf(label: string, used: UsedAnswer): string {
   const self = quote(label);
@@ -156,7 +166,8 @@ function commonStrength(items: readonly UsedAnswer[]): "強く" | "やや" | nul
 /** 優先した内容（言い方）ごとにまとめた回答。同じものを優先したテーマは、1つにまとめる */
 type PriorityGroup = Readonly<{ phrase: string; items: readonly UsedAnswer[] }>;
 
-const joinThemesOf = (items: readonly UsedAnswer[]) => joinThemes(items.map((item) => item.theme));
+/** テーマ名を、重ねずに並べる（同じテーマの質問が2問以上あっても、テーマ名は1回だけ挙げる） */
+const joinThemesOf = (items: readonly UsedAnswer[]) => joinThemes(unique(items.map((item) => item.theme)));
 
 /**
  * 優先した内容ひとつ分の文の部品（「地域交通では公平な利用機会を強く」）。優先した内容は太字にする。
@@ -169,13 +180,24 @@ function priorityPart(group: PriorityGroup, comma: boolean, omitAdverb: boolean)
   if (strength !== null) {
     return [plain(`${joinThemesOf(group.items)}では${lead}`), strong(group.phrase), plain(`を${omitAdverb ? "" : strength}`)];
   }
-  const strongItems = group.items.filter((item) => strengthOf(item) === "強く");
-  const leanItems = group.items.filter((item) => strengthOf(item) === "やや");
-  return [
-    plain(`${joinThemesOf(strongItems)}では${lead}`),
-    strong(group.phrase),
-    plain(`を強く、${joinThemesOf(leanItems)}ではやや`),
-  ];
+  // 強さが違うとき: テーマごとの強さ（同じテーマの2問で強さが違うときは「強くとやや」）を調べ、強さごとにテーマをまとめる
+  const strengthOfTheme = (theme: string): string => {
+    const set = new Set(group.items.filter((item) => item.theme === theme).map(strengthOf));
+    return set.size > 1 ? "強くとやや" : (set.values().next().value ?? "やや");
+  };
+  const themes = unique(group.items.map((item) => item.theme));
+  const order = ["強く", "やや", "強くとやや"];
+  const labels = [...unique(themes.map(strengthOfTheme))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const out: NarrativeSegment[] = [];
+  labels.forEach((label, index) => {
+    const names = joinThemes(themes.filter((theme) => strengthOfTheme(theme) === label));
+    if (index === 0) {
+      out.push(plain(`${names}では${lead}`), strong(group.phrase), plain(`を${label}`));
+    } else {
+      out.push(plain(`、${names}では${label}`));
+    }
+  });
+  return out;
 }
 
 /**
@@ -269,7 +291,12 @@ function sentencesOf(
     return out;
   }
   if (same.length > 0) {
-    out.push(plain(sameText), strong("同程度と回答"), plain("しました。"));
+    // MOSTLY_BALANCED は、選び方は分かれていないが、「同程度」の回答とあわせると傾きが0になったとき。理由を同じ文で述べる
+    out.push(
+      plain(sameText),
+      strong("同程度と回答"),
+      plain(kind === "MOSTLY_BALANCED" ? "したため、傾きが0になりました。" : "しました。"),
+    );
   }
   if (kind === "OFFSET") {
     out.push(plain("質問によって選んだ方向が分かれています。"));
@@ -331,8 +358,8 @@ export function narrateAxis({ axis, axes, value, links }: NarrativeInput): AxisN
   });
 
   if (value === undefined || value.state === "UNDETERMINED") {
-    const skipped = links.filter((link) => link.answer === "SKIPPED").map((link) => link.question.themeLabel);
-    const unanswered = links.filter((link) => link.answer === undefined).map((link) => link.question.themeLabel);
+    const skipped = unique(links.filter((link) => link.answer === "SKIPPED").map((link) => link.question.themeLabel));
+    const unanswered = unique(links.filter((link) => link.answer === undefined).map((link) => link.question.themeLabel));
     const skippedText = `${joinThemes(skipped)}の質問をスキップ`;
     const unansweredText = `${joinThemes(unanswered)}の質問が未回答`;
     const reason =
@@ -364,8 +391,11 @@ export function narrateAxis({ axis, axes, value, links }: NarrativeInput): AxisN
     // 傾きは0だが、内訳を確かめられないときは、選び方が分かれたとも同程度とも書かない
     kind = "ZERO_UNVERIFIED";
   } else {
-    // 傾き0。「中立」とは書かず、回答の内訳で、「同程度」だけのときと、選び方が分かれたときを区別する
-    kind = used.every((item) => item.contribution === 0) ? "BALANCED" : "OFFSET";
+    // 傾き0。「中立」とは書かず、回答の内訳で、「同程度」だけのとき、選び方が分かれたとき、
+    // 片側をやや選んだ1問のほかは「同程度」だったとき（1つの軸に3問以上あるときだけ）を区別する
+    const towardThis = used.some((item) => item.contribution > 0);
+    const towardOther = used.some((item) => item.contribution < 0);
+    kind = !towardThis && !towardOther ? "BALANCED" : towardThis && towardOther ? "OFFSET" : "MOSTLY_BALANCED";
   }
 
   if (!consistent) {
