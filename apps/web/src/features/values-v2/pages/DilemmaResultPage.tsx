@@ -17,6 +17,7 @@ import { PROVISIONAL_AXES_FULL_TEXT, ProvisionalAxesNotice } from "../components
 import { describeAxisValue, RadarReadingNotes, ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { DILEMMA_PROMPT, DILEMMA_SCALE, UI_VALUE_AXES } from "../demoDilemmas.js";
 import { axisSideCountOf, QUESTION_SET_LABELS, themesOf } from "../questionSets.js";
+import { useAxisCardsExtra } from "../resultSlots.js";
 import type { UiQuestionSetStatus } from "../questionSets.js";
 import type {
   DilemmaAnswer,
@@ -189,6 +190,132 @@ export function DilemmaResultPage({
     summary.unanswered > 0 ? `未回答 ${summary.unanswered}問` : null,
   ].filter((part): part is string => part !== null);
 
+  /** 差し込み口（resultSlots.ts）の内容。公開の画面では提供がなく、null */
+  const axisCardsExtra = useAxisCardsExtra({ questions, answers });
+
+  /**
+   * 折りたたみの「詳しい分析」。通常は「6つの考え方」のカードの下に置く。
+   * 差し込み口（resultSlots.ts）に内容があるときは、その内容の後ろに、独立した枠で置く（カード → 差し込み → 詳しい分析の順）。
+   */
+  const detailedAnalysis = (className: string) => (
+    <Disclosure className={className} data-detailed-analysis="true" summary="詳しい分析・計算根拠を見る">
+      <div className="grid gap-5">
+        <div>
+          <h4 className="font-bold text-primary-dark">軸ごとの質問と、あなたの回答</h4>
+          <p className="mt-1 text-ink-soft">
+            {sideCount === null
+              ? null
+              : `どの軸も${sideCount * 2}つの質問に、${sideCount}回は考え方A、${sideCount}回は考え方Bとして出てきます。`}
+            AとBに優劣はありません。
+          </p>
+          <ul className="mt-3 grid gap-3 md:grid-cols-2" role="list">
+            {traces.map(({ axis, links }) => (
+              <li
+                className="rounded-[var(--radius-btn)] border border-line bg-white p-3"
+                data-axis-trace={axis.axisId}
+                key={axis.axisId}
+              >
+                <p className="font-bold text-primary-dark">{axis.label}</p>
+                <p className="mt-1 text-xs leading-5 text-ink-soft">
+                  <span className="font-bold">定義：</span>
+                  {axis.definition}
+                </p>
+                {analysis.status === "ANALYZED" ? (
+                  <p className="mt-1 text-xs leading-5 text-ink" data-axis-result={axis.axisId}>
+                    <span className="text-ink-soft">分析：</span>
+                    {describeAxisValue(valueOfAxis(axis.axisId))}
+                  </p>
+                ) : null}
+                {analysis.status === "ANALYZED" ? (
+                  <AxisBreakdown
+                    narrative={narrateAxis({ axis, axes, value: valueOfAxis(axis.axisId), links })}
+                  />
+                ) : null}
+                <ul className="mt-2 grid gap-2" role="list">
+                  {links.map((link) => {
+                    const option = link.side === "A" ? link.question.optionA : link.question.optionB;
+                    const opposing = link.side === "A" ? link.question.optionB : link.question.optionA;
+                    return (
+                      <li
+                        className="rounded-lg bg-surface px-3 py-2 text-xs leading-5 text-ink"
+                        data-trace-answer={link.answer ?? "UNANSWERED"}
+                        data-trace-question={link.question.questionId}
+                        data-trace-side={link.side}
+                        key={`${link.question.questionId}-${link.side}`}
+                      >
+                        <span className="font-bold text-primary-dark">{link.question.themeLabel}</span>
+                        <span className="text-ink-soft">（考え方{link.side}）</span>
+                        <span className="block">{option.text}</span>
+                        <span className="block text-ink-soft">
+                          比べた相手：考え方{link.side === "A" ? "B" : "A"}（
+                          {axisLabels.get(opposing.valueAxisId) ?? opposing.valueAxisId}）
+                        </span>
+                        <span className="mt-0.5 block font-bold">
+                          <span className="font-normal text-ink-soft">あなたの回答：</span>
+                          {answerLabelOf(link.answer)}
+                        </span>
+                        {analysis.status === "ANALYZED" ? (
+                          <span
+                            className="block"
+                            data-trace-contribution={contributionOf(link.answer, link.side) ?? "NONE"}
+                          >
+                            <span className="text-ink-soft">この軸への反映：</span>
+                            {contributionLabelOf(link.answer, link.side)}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {analysis.status === "ANALYZED" ? (
+          <div>
+            <h4 className="font-bold text-primary-dark">計算のしかた</h4>
+            <p className="mt-1 text-ink-soft">
+              各質問の回答を、その考え方の側を強く選ぶと+2、やや選ぶと+1、同程度は0とし、比べた相手の側を選ぶと符号が逆になります。軸ごとに、回答のある質問を平均して、5段階（−2〜+2）にしています。スキップ・未回答の質問は入れません（0点や「同程度」にはしていません）。
+            </p>
+          </div>
+        ) : null}
+
+        {analysis.status === "ANALYZED" ? (
+          <div>
+            <h4 className="font-bold text-primary-dark">図の読み方</h4>
+            <div className="mt-1">
+              <RadarReadingNotes />
+            </div>
+          </div>
+        ) : null}
+
+        {undeterminedAxes.length > 0 ? (
+          <div data-undetermined-reasons="true">
+            <h4 className="font-bold text-primary-dark">分析できなかった考え方</h4>
+            <ul className="mt-1 grid gap-1" role="list">
+              {undeterminedAxes.map((axis) => (
+                <li key={axis.axisId}>
+                  <span className="font-bold text-primary-dark">{axis.label}</span>：
+                  {describeAxisValue(valueOfAxis(axis.axisId))}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div>
+          <h4 className="font-bold text-primary-dark">この結果の限界</h4>
+          <ul className="mt-1 grid list-disc gap-1 pl-5 text-ink-soft" role="list">
+            <li>限られた数の質問への回答から出した参考です。回答を変えると、結果は変わります。</li>
+            <li>{PROVISIONAL_AXES_FULL_TEXT}</li>
+            <li>投票先の推奨ではありません。性格や政治思想を判定するものでもありません。</li>
+          </ul>
+        </div>
+      </div>
+    </Disclosure>
+  );
+
   return (
     <div className="grid gap-4 md:gap-6">
       {/* 1. 診断結果の見出し */}
@@ -302,123 +429,16 @@ export function DilemmaResultPage({
           })}
         </ul>
 
-        <Disclosure className="mt-4" data-detailed-analysis="true" summary="詳しい分析・計算根拠を見る">
-          <div className="grid gap-5">
-            <div>
-              <h4 className="font-bold text-primary-dark">軸ごとの質問と、あなたの回答</h4>
-              <p className="mt-1 text-ink-soft">
-                {sideCount === null
-                  ? null
-                  : `どの軸も${sideCount * 2}つの質問に、${sideCount}回は考え方A、${sideCount}回は考え方Bとして出てきます。`}
-                AとBに優劣はありません。
-              </p>
-              <ul className="mt-3 grid gap-3 md:grid-cols-2" role="list">
-                {traces.map(({ axis, links }) => (
-                  <li
-                    className="rounded-[var(--radius-btn)] border border-line bg-white p-3"
-                    data-axis-trace={axis.axisId}
-                    key={axis.axisId}
-                  >
-                    <p className="font-bold text-primary-dark">{axis.label}</p>
-                    <p className="mt-1 text-xs leading-5 text-ink-soft">
-                      <span className="font-bold">定義：</span>
-                      {axis.definition}
-                    </p>
-                    {analysis.status === "ANALYZED" ? (
-                      <p className="mt-1 text-xs leading-5 text-ink" data-axis-result={axis.axisId}>
-                        <span className="text-ink-soft">分析：</span>
-                        {describeAxisValue(valueOfAxis(axis.axisId))}
-                      </p>
-                    ) : null}
-                    {analysis.status === "ANALYZED" ? (
-                      <AxisBreakdown
-                        narrative={narrateAxis({ axis, axes, value: valueOfAxis(axis.axisId), links })}
-                      />
-                    ) : null}
-                    <ul className="mt-2 grid gap-2" role="list">
-                      {links.map((link) => {
-                        const option = link.side === "A" ? link.question.optionA : link.question.optionB;
-                        const opposing = link.side === "A" ? link.question.optionB : link.question.optionA;
-                        return (
-                          <li
-                            className="rounded-lg bg-surface px-3 py-2 text-xs leading-5 text-ink"
-                            data-trace-answer={link.answer ?? "UNANSWERED"}
-                            data-trace-question={link.question.questionId}
-                            data-trace-side={link.side}
-                            key={`${link.question.questionId}-${link.side}`}
-                          >
-                            <span className="font-bold text-primary-dark">{link.question.themeLabel}</span>
-                            <span className="text-ink-soft">（考え方{link.side}）</span>
-                            <span className="block">{option.text}</span>
-                            <span className="block text-ink-soft">
-                              比べた相手：考え方{link.side === "A" ? "B" : "A"}（
-                              {axisLabels.get(opposing.valueAxisId) ?? opposing.valueAxisId}）
-                            </span>
-                            <span className="mt-0.5 block font-bold">
-                              <span className="font-normal text-ink-soft">あなたの回答：</span>
-                              {answerLabelOf(link.answer)}
-                            </span>
-                            {analysis.status === "ANALYZED" ? (
-                              <span
-                                className="block"
-                                data-trace-contribution={contributionOf(link.answer, link.side) ?? "NONE"}
-                              >
-                                <span className="text-ink-soft">この軸への反映：</span>
-                                {contributionLabelOf(link.answer, link.side)}
-                              </span>
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {analysis.status === "ANALYZED" ? (
-              <div>
-                <h4 className="font-bold text-primary-dark">計算のしかた</h4>
-                <p className="mt-1 text-ink-soft">
-                  各質問の回答を、その考え方の側を強く選ぶと+2、やや選ぶと+1、同程度は0とし、比べた相手の側を選ぶと符号が逆になります。軸ごとに、回答のある質問を平均して、5段階（−2〜+2）にしています。スキップ・未回答の質問は入れません（0点や「同程度」にはしていません）。
-                </p>
-              </div>
-            ) : null}
-
-            {analysis.status === "ANALYZED" ? (
-              <div>
-                <h4 className="font-bold text-primary-dark">図の読み方</h4>
-                <div className="mt-1">
-                  <RadarReadingNotes />
-                </div>
-              </div>
-            ) : null}
-
-            {undeterminedAxes.length > 0 ? (
-              <div data-undetermined-reasons="true">
-                <h4 className="font-bold text-primary-dark">分析できなかった考え方</h4>
-                <ul className="mt-1 grid gap-1" role="list">
-                  {undeterminedAxes.map((axis) => (
-                    <li key={axis.axisId}>
-                      <span className="font-bold text-primary-dark">{axis.label}</span>：
-                      {describeAxisValue(valueOfAxis(axis.axisId))}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <div>
-              <h4 className="font-bold text-primary-dark">この結果の限界</h4>
-              <ul className="mt-1 grid list-disc gap-1 pl-5 text-ink-soft" role="list">
-                <li>限られた数の質問への回答から出した参考です。回答を変えると、結果は変わります。</li>
-                <li>{PROVISIONAL_AXES_FULL_TEXT}</li>
-                <li>投票先の推奨ではありません。性格や政治思想を判定するものでもありません。</li>
-              </ul>
-            </div>
-          </div>
-        </Disclosure>
+        {axisCardsExtra === null ? detailedAnalysis("mt-4") : null}
       </SectionCard>
+
+      {/* 3b. 差し込み口（resultSlots.ts）。内容があるときだけ、6つの考え方のカードの直後に出し、詳しい分析はその後ろに置く */}
+      {axisCardsExtra === null ? null : (
+        <>
+          {axisCardsExtra}
+          <div className="rounded-[var(--radius-card)] border border-line bg-white p-4 shadow-[var(--shadow-card)] sm:p-6">{detailedAnalysis("")}</div>
+        </>
+      )}
 
       {/* 4. 地域課題ごとの回答の振り返り。1テーマ＝1枚のカードで、答え直しと政策比較へのリンクを同じカードに置く */}
       <SectionCard icon={MapIcon} title="地域課題ごとの回答の振り返り">

@@ -5,12 +5,13 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AppShell, VISITOR_NAV_ITEMS } from "../../../shared/ui/AppShell.js";
 import { NoticeBar } from "../../../shared/ui/NoticeBar.js";
 import { SectionCard } from "../../../shared/ui/SectionCard.js";
-import { SurveyInvitation } from "../../values-survey/SurveyInvitation.js";
+import { SurveyPanel } from "../../values-survey/SurveyPanel.js";
 import { SurveyReportPreview } from "../../values-survey/SurveyReportPreview.js";
 import { SAMPLE_AXIS_VALUES } from "../axisAnalysis.js";
 import { ValueAxisRadar } from "../components/ValueAxisRadar.js";
 import { UI_VALUE_AXES } from "../demoDilemmas.js";
 import { REGIONAL_DRAFT_QUESTION_SET } from "../drafts/regionalDilemmas.draft.js";
+import { AxisCardsExtraRendererContext } from "../resultSlots.js";
 import { ValuesDiagnosisV2 } from "../ValuesDiagnosisV2.js";
 import "../../../styles.css";
 
@@ -44,12 +45,14 @@ function RegionalDraftPreview() {
     <div className="grid gap-4">
       <NoticeBar>
         ローカルでの確認専用の画面です。地域課題に基づく未承認の下書き（{REGIONAL_DRAFT_QUESTION_SET.label}
-        ）を表示しています。結果画面の下に、地域の傾向調査の試作を出します（送信しません）。公開の画面（/values）の質問は、承認（A5〜A7）までは架空のデモのままです。
+        ）を表示しています。結果画面の「6つの考え方」のカードのすぐ後ろに、地域の未来を考えるアンケートの試作を出します（送信しません）。公開の画面（/values）の質問は、承認（A5〜A7）までは架空のデモのままです。
       </NoticeBar>
-      <ValuesDiagnosisV2
-        questionSet={REGIONAL_DRAFT_QUESTION_SET}
-        renderResultExtra={({ questionSet, answers }) => <SurveyInvitation answers={answers} questionSet={questionSet} />}
-      />
+      {/* アンケートは、結果画面の「6つの考え方」のカードのすぐ後ろ（詳しい分析の前）に出す。差し込み口は resultSlots.ts */}
+      <AxisCardsExtraRendererContext.Provider
+        value={({ answers }) => <SurveyPanel answers={answers} questionSet={REGIONAL_DRAFT_QUESTION_SET} />}
+      >
+        <ValuesDiagnosisV2 questionSet={REGIONAL_DRAFT_QUESTION_SET} />
+      </AxisCardsExtraRendererContext.Provider>
     </div>
   );
 }
