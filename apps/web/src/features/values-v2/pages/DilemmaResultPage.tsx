@@ -45,7 +45,7 @@ type DilemmaResultPageProps = Readonly<{
   /**
    * 「この分野の政策を見る」リンクを作る関数。渡されたときだけ、地域課題ごとの回答の振り返りにリンクを出す。
    * 渡さないと、リンクも説明の文も出さない（ルーターを使わない描画やプレビューのため）。
-   * リンクは分野（テーマ）ごとに1つで、その分野の最初の質問にだけ出す（同じ分野の質問が2問あっても重ねない）。
+   * リンクは分野（テーマ）ごとに1つで、そのテーマのカードの下に出す（同じ分野の質問が2問以上あっても重ねない）。
    */
   renderPolicyLink?: UiPolicyLinkRenderer | undefined;
 }>;
@@ -164,10 +164,22 @@ export function DilemmaResultPage({
   const traces = traceAxisAnswers(questions, axes, answers);
   const badge = QUESTION_SET_LABELS[setStatus].badge;
   const themes = themesOf(questions);
-  /** 政策比較へのリンクを出す質問の位置（分野ごとに、その分野の最初の質問） */
-  const policyLinkIndexes = new Set(themes.map((theme) => theme.firstIndex));
-  const hasRepeatedThemes = themes.length < questions.length;
   const axisLabels = new Map(axes.map((axis) => [axis.axisId, axis.label]));
+  /** どの軸も、考え方Aに出る回数とBに出る回数が同じとき、その回数を述べる（質問の数は固定しない） */
+  const sideCounts = axes.map((axis) => ({
+    a: questions.filter((question) => question.optionA.valueAxisId === axis.axisId).length,
+    b: questions.filter((question) => question.optionB.valueAxisId === axis.axisId).length,
+  }));
+  const firstCount = sideCounts[0];
+  const sidesNote =
+    firstCount !== undefined && sideCounts.every((count) => count.a === firstCount.a && count.b === firstCount.b)
+      ? `どの軸も、考え方Aとして${firstCount.a}回、考え方Bとして${firstCount.b}回出てきます。AとBに優劣はありません。`
+      : "考え方AとBに優劣はありません。";
+  /** テーマごとの質問（質問の位置つき）。テーマは最初に出てくる順で、回答によって並べ替えない */
+  const themeGroups = themes.map((theme) => ({
+    theme,
+    items: questions.flatMap((question, index) => (question.themeId === theme.themeId ? [{ question, index }] : [])),
+  }));
   const valueOfAxis = (axisId: string) =>
     analysis.status === "ANALYZED" ? analysis.values.find((value) => value.axisId === axisId) : undefined;
   /** 分析できなかった（点線の）軸。理由は describeAxisValue が、スキップと未回答を分けて述べる */
@@ -241,7 +253,7 @@ export function DilemmaResultPage({
                   これは選び方を差し引きした結果で、価値観が中立であることや、それぞれの質問で「同程度」を選んだことを意味しません。
                 </NoticeBar>
                 <Disclosure className="mt-1" summary="0になる理由" variant="plain">
-                  たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、強く選ばれた質問と、比べた相手が強く選ばれた質問が1問ずつになるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
+                  たとえば、すべての質問で「Aを強く重視」を選ぶと、どの考え方も、その考え方の側が強く選ばれた質問と、比べた相手の側が強く選ばれた質問が同じ数になるため、打ち消し合って0になります。「同程度」を選んだ場合も同じ0になるため、0だけでは、どのように選んだかは分かりません。実際の選び方は、下の「地域課題ごとの回答の振り返り」で確かめられます。
                 </Disclosure>
               </div>
             )}
@@ -299,7 +311,7 @@ export function DilemmaResultPage({
             <div>
               <h4 className="font-bold text-primary-dark">軸ごとの質問と、あなたの回答</h4>
               <p className="mt-1 text-ink-soft">
-                どの軸も2つの質問に、1回は考え方A、1回は考え方Bとして出てきます。AとBに優劣はありません。
+                {sidesNote}
               </p>
               <ul className="mt-3 grid gap-3 md:grid-cols-2" role="list">
                 {traces.map(({ axis, links }) => (
@@ -400,7 +412,7 @@ export function DilemmaResultPage({
             <div>
               <h4 className="font-bold text-primary-dark">この結果の限界</h4>
               <ul className="mt-1 grid list-disc gap-1 pl-5 text-ink-soft" role="list">
-                <li>少ない質問への回答から出した参考です。回答を変えると、結果は変わります。</li>
+                <li>限られた数の質問への回答から出した参考です。回答を変えると、結果は変わります。</li>
                 <li>{PROVISIONAL_AXES_FULL_TEXT}</li>
                 <li>投票先の推奨ではありません。性格や政治思想を判定するものでもありません。</li>
               </ul>
@@ -417,84 +429,99 @@ export function DilemmaResultPage({
         {renderPolicyLink === undefined ? null : (
           <p className="mb-4 text-sm leading-6 text-ink-soft" data-policy-links-note="true">
             「{POLICY_LINK_LABEL}」から、その分野の政策比較へ移れます。{themes.length}つの分野を、回答に関係なく同じ順番・同じ形で並べています。
-            {hasRepeatedThemes ? "同じ分野の質問が2問以上あるときは、その分野の最初の質問にだけリンクを出します。" : null}
             候補者の推薦や並べ替えはしません。政策比較のデータは架空です。
           </p>
         )}
         <ol className="grid gap-3 md:grid-cols-2" role="list">
-          {questions.map((question, index) => {
-            const answer = answers[question.questionId];
-            const Icon = THEME_ICONS[question.themeId];
-            const level = DILEMMA_SCALE.findIndex((option) => option.code === answer);
+          {themeGroups.map(({ theme, items }) => {
+            const Icon = THEME_ICONS[theme.themeId];
             return (
               <li
                 className="flex flex-col rounded-[var(--radius-btn)] border border-line bg-white p-4"
-                data-answer={answer ?? "UNANSWERED"}
-                data-position={level >= 0 ? String(level) : "none"}
-                data-question-id={question.questionId}
-                key={question.questionId}
+                data-theme-id={theme.themeId}
+                key={theme.themeId}
               >
                 <h3 className="flex items-center gap-1.5 text-base font-bold text-primary-dark">
                   <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-                  {question.themeLabel}
+                  {theme.themeLabel}
                 </h3>
-                <dl className="mt-2 grid grid-cols-2 gap-2 text-xs leading-5">
-                  {(
-                    [
-                      ["A", question.optionA],
-                      ["B", question.optionB],
-                    ] as const
-                  ).map(([side, option]) => (
-                    <div className="rounded-lg bg-surface p-2" key={side}>
-                      <dt className="font-black text-primary-dark">{side}</dt>
-                      <dd className="text-ink">{option.text}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <IssuePosition value={answer} />
-                <p className="mt-2 text-sm font-bold leading-6 text-ink">{reflectionOf(answer)}</p>
-                <Disclosure className="mt-1" summary="状況と、2つの考え方の軸を見る" variant="plain">
-                  <p>{question.situation}</p>
-                  <p className="sr-only">{DILEMMA_PROMPT}</p>
-                  <ul className="mt-1 grid gap-0.5 text-xs text-ink-soft" role="list">
-                    {(
-                      [
-                        ["A", question.optionA],
-                        ["B", question.optionB],
-                      ] as const
-                    ).map(([side, option]) => (
-                      <li key={side}>
-                        {side}の軸：{axisLabels.get(option.valueAxisId) ?? option.valueAxisId}
-                      </li>
-                    ))}
-                  </ul>
-                </Disclosure>
-                <div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <button
-                    className={`${TEXT_BUTTON_CLASS} -ml-3`}
-                    onClick={() => onEdit(index)}
-                    type="button"
-                  >
-                    <Undo2 aria-hidden="true" className="size-4 shrink-0" />
-                    この質問に答え直す
-                    <span className="sr-only">
-                      （{index + 1}問目・{question.themeLabel}）
-                    </span>
-                  </button>
-                  {renderPolicyLink === undefined || !policyLinkIndexes.has(index)
-                    ? null
-                    : renderPolicyLink({
-                        themeId: question.themeId,
-                        className: SECONDARY_BUTTON_CLASS,
-                        children: (
-                          <>
-                            {POLICY_LINK_LABEL}
-                            <span className="sr-only">（{question.themeLabel}）</span>
-                            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                          </>
-                        ),
-                      })}
+                <div className="mt-2 grid gap-4">
+                  {items.map(({ question, index }) => {
+                    const answer = answers[question.questionId];
+                    const level = DILEMMA_SCALE.findIndex((option) => option.code === answer);
+                    return (
+                      <div
+                        className={items.length > 1 ? "border-t border-line pt-3 first:border-t-0 first:pt-0" : ""}
+                        data-answer={answer ?? "UNANSWERED"}
+                        data-position={level >= 0 ? String(level) : "none"}
+                        data-question-id={question.questionId}
+                        key={question.questionId}
+                      >
+                        {items.length > 1 ? (
+                          <p className="text-xs font-bold text-ink-soft">{index + 1}問目</p>
+                        ) : null}
+                        <dl className="mt-1 grid grid-cols-2 gap-2 text-xs leading-5">
+                          {(
+                            [
+                              ["A", question.optionA],
+                              ["B", question.optionB],
+                            ] as const
+                          ).map(([side, option]) => (
+                            <div className="rounded-lg bg-surface p-2" key={side}>
+                              <dt className="font-black text-primary-dark">{side}</dt>
+                              <dd className="text-ink">{option.text}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <IssuePosition value={answer} />
+                        <p className="mt-2 text-sm font-bold leading-6 text-ink">{reflectionOf(answer)}</p>
+                        <Disclosure className="mt-1" summary="状況と、2つの考え方の軸を見る" variant="plain">
+                          <p>{question.situation}</p>
+                          <p className="sr-only">{DILEMMA_PROMPT}</p>
+                          <ul className="mt-1 grid gap-0.5 text-xs text-ink-soft" role="list">
+                            {(
+                              [
+                                ["A", question.optionA],
+                                ["B", question.optionB],
+                              ] as const
+                            ).map(([side, option]) => (
+                              <li key={side}>
+                                {side}の軸：{axisLabels.get(option.valueAxisId) ?? option.valueAxisId}
+                              </li>
+                            ))}
+                          </ul>
+                        </Disclosure>
+                        <button
+                          className={`${TEXT_BUTTON_CLASS} -ml-3`}
+                          onClick={() => onEdit(index)}
+                          type="button"
+                        >
+                          <Undo2 aria-hidden="true" className="size-4 shrink-0" />
+                          この質問に答え直す
+                          <span className="sr-only">
+                            （{index + 1}問目・{question.themeLabel}）
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
+                {/* 政策比較へのリンクは、テーマごとに1つ（質問が2問あっても重ねない）。スキップしたテーマにも出す */}
+                {renderPolicyLink === undefined ? null : (
+                  <div className="mt-auto pt-3">
+                    {renderPolicyLink({
+                      themeId: theme.themeId,
+                      className: SECONDARY_BUTTON_CLASS,
+                      children: (
+                        <>
+                          {POLICY_LINK_LABEL}
+                          <span className="sr-only">（{theme.themeLabel}）</span>
+                          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                        </>
+                      ),
+                    })}
+                  </div>
+                )}
               </li>
             );
           })}

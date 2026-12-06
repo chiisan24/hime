@@ -130,10 +130,6 @@ function joinPhrases(phrases: readonly string[]): string {
   return phrases.length === 2 ? `${phrases[0]}と${phrases[1]}` : phrases.join("、");
 }
 
-function unique(names: readonly string[]): readonly string[] {
-  return names.filter((name, index) => names.indexOf(name) === index);
-}
-
 /** 折りたたみの1行。比べた相手と、選んだ強さを名前で述べる */
 function rowTextOf(label: string, used: UsedAnswer): string {
   const self = quote(label);
@@ -157,10 +153,59 @@ function commonStrength(items: readonly UsedAnswer[]): "強く" | "やや" | nul
   return items.every((item) => strengthOf(item) === strengthOf(first)) ? strengthOf(first) : null;
 }
 
+/** 優先した内容（言い方）ごとにまとめた回答。同じものを優先したテーマは、1つにまとめる */
+type PriorityGroup = Readonly<{ phrase: string; items: readonly UsedAnswer[] }>;
+
+const joinThemesOf = (items: readonly UsedAnswer[]) => joinThemes(items.map((item) => item.theme));
+
 /**
- * 分析文。実際に回答したテーマと、優先した内容を、日常の言葉で述べる（強さの細かい違いは、詳しい分析の行に出す）。
+ * 優先した内容ひとつ分の文の部品（「地域交通では公平な利用機会を強く」）。優先した内容は太字にする。
+ * - 強さがそろっているときは、「強く」「やや」を付ける（省略するときは omitAdverb）。
+ * - 強さが違うときは、強さの違いを消さずに、「Xでは〜を強く、Yではやや」と書き分ける（同じ強さに見せない）。
+ */
+function priorityPart(group: PriorityGroup, comma: boolean, omitAdverb: boolean): readonly NarrativeSegment[] {
+  const lead = comma ? "、" : "";
+  const strength = commonStrength(group.items);
+  if (strength !== null) {
+    return [plain(`${joinThemesOf(group.items)}では${lead}`), strong(group.phrase), plain(`を${omitAdverb ? "" : strength}`)];
+  }
+  const strongItems = group.items.filter((item) => strengthOf(item) === "強く");
+  const leanItems = group.items.filter((item) => strengthOf(item) === "やや");
+  return [
+    plain(`${joinThemesOf(strongItems)}では${lead}`),
+    strong(group.phrase),
+    plain(`を強く、${joinThemesOf(leanItems)}ではやや`),
+  ];
+}
+
+/**
+ * 優先した内容の文（1文）。prefix は文頭に付ける語（「一方、」など）。
+ * - 内容が1つなら「Xでは、〜を強く優先しました。」。
+ * - 2つ以上なら、内容ごとに「Xでは〜を強く、Yでは〜をやや優先しました。」。強さが全部同じなら「どちらも／いずれも強く」にまとめる。
+ */
+function prioritySentence(groups: readonly PriorityGroup[], prefix: string): readonly NarrativeSegment[] {
+  const out: NarrativeSegment[] = prefix === "" ? [] : [plain(prefix)];
+  const [only] = groups;
+  if (groups.length === 1 && only !== undefined) {
+    out.push(...priorityPart(only, true, false), plain("優先しました。"));
+    return out;
+  }
+  const strengths = groups.map((group) => commonStrength(group.items));
+  const shared = strengths.every((strength) => strength !== null && strength === strengths[0]) ? (strengths[0] ?? null) : null;
+  groups.forEach((group, index) => {
+    out.push(...priorityPart(group, false, shared !== null), plain(index < groups.length - 1 ? "、" : ""));
+  });
+  const sharedText = shared === null ? "" : `、${groups.length === 2 ? "どちらも" : "いずれも"}${shared}`;
+  out.push(plain(`${sharedText}優先しました。`));
+  return out;
+}
+
+/**
+ * 分析文。実際に回答したテーマと、優先した内容を、日常の言葉で具体的に述べる。内容を省いたり、ぼかしたりしない。
  * - 同じものを優先したテーマは1つにまとめ、言い方を繰り返さない。
- * - 選んだものがすべて、この軸の相手側のときは、「今回の質問では、〇〇よりも、△△を優先しました。」の形にする。
+ * - この軸を優先した回答と、比べた相手の考え方を優先した回答は、文を分け、後の文を「一方、」で始める。
+ * - 選んだものがすべて、比べた相手の側のときは、「〇〇よりも、△△を優先しました。」の形にする。
+ * - 強さ（強く・やや）が違う回答は、同じ強さにまとめず、書き分ける。
  * - 「同程度」の回答は、優先した回答と別の文にする。
  */
 function sentencesOf(
@@ -175,69 +220,56 @@ function sentencesOf(
 
   if (chosen.length === 0) {
     // すべて「同程度」
-    out.push(
-      plain(`${joinThemes(same.map((item) => item.theme))}では、どちらの選択肢も`),
-      strong("同程度と回答"),
-      plain("しました。"),
-    );
+    out.push(plain(`${joinThemesOf(same)}では、どちらの選択肢も`), strong("同程度と回答"), plain("しました。"));
     return out;
   }
 
-  const adverbSegments = (adverb: string | null): NarrativeSegment[] => (adverb === null ? [] : [plain(adverb)]);
-
-  const first = chosen[0];
-  if (chosen.length >= 1 && chosen.every((item) => item.contribution < 0) && same.length === 0 && first !== undefined) {
-    // 選んだものがすべて、比べた相手の側。何と比べたかが分かるよう、この価値観の言い方を「〜よりも」で添える
-    const phrases = unique(chosen.map((item) => phraseOf(item.opposingId)));
-    const lead = chosen.length === 1 ? `${first.theme}では、${selfPhrase}よりも` : `今回の質問では、${selfPhrase}よりも、`;
-    out.push(
-      plain(lead),
-      strong(joinPhrases(phrases)),
-      plain("を"),
-      ...adverbSegments(commonStrength(chosen)),
-      plain("優先しました。"),
-    );
-  } else {
-    // 優先したものごとに、そのテーマをまとめる
-    const groups: { phrase: string; items: UsedAnswer[] }[] = [];
-    for (const item of chosen) {
-      const phrase = item.contribution > 0 ? selfPhrase : phraseOf(item.opposingId);
-      const group = groups.find((candidate) => candidate.phrase === phrase);
-      if (group === undefined) {
-        groups.push({ phrase, items: [item] });
-      } else {
-        group.items.push(item);
-      }
-    }
-    const themesOf = (items: readonly UsedAnswer[]) => joinThemes(items.map((item) => item.theme));
-    if (groups.length === 1) {
-      const [group] = groups;
-      if (group !== undefined) {
-        out.push(
-          plain(`${themesOf(group.items)}では、`),
-          strong(group.phrase),
-          plain("を"),
-          ...adverbSegments(commonStrength(group.items)),
-          plain("優先しました。"),
-        );
-      }
+  // 優先した内容ごとにまとめる。この軸を優先した回答と、比べた相手を優先した回答を分ける
+  const ownItems = chosen.filter((item) => item.contribution > 0);
+  const own: PriorityGroup | undefined = ownItems.length > 0 ? { phrase: selfPhrase, items: ownItems } : undefined;
+  const others: { phrase: string; items: UsedAnswer[] }[] = [];
+  for (const item of chosen.filter((candidate) => candidate.contribution < 0)) {
+    const phrase = phraseOf(item.opposingId);
+    const group = others.find((candidate) => candidate.phrase === phrase);
+    if (group === undefined) {
+      others.push({ phrase, items: [item] });
     } else {
-      const adverbs = groups.map((group) => commonStrength(group.items));
-      const sharedAdverb = adverbs.every((adverb) => adverb !== null && adverb === adverbs[0]) ? (adverbs[0] ?? null) : null;
-      groups.forEach((group, index) => {
-        out.push(plain(`${themesOf(group.items)}では`), strong(group.phrase), plain("を"));
-        if (sharedAdverb === null) {
-          out.push(...adverbSegments(adverbs[index] ?? null));
-        }
-        out.push(plain(index < groups.length - 1 ? "、" : ""));
-      });
-      const shared = sharedAdverb === null ? "" : `、${groups.length === 2 ? "どちらも" : "いずれも"}${sharedAdverb}`;
-      out.push(plain(`${shared}優先しました。`));
+      group.items.push(item);
     }
   }
 
+  const otherStrengths = others.map((group) => commonStrength(group.items));
+  const first = others[0];
+  if (own === undefined && otherStrengths.every((strength) => strength !== null) && first !== undefined) {
+    // 選んだものがすべて、比べた相手の側。何と比べたかが分かるよう、この価値観の言い方を「〜よりも」で添える
+    const lead = chosen.length === 1 ? `${first.items[0]?.theme ?? ""}では、${selfPhrase}よりも` : `今回の質問では、${selfPhrase}よりも、`;
+    const shared = otherStrengths.every((strength) => strength === otherStrengths[0]) ? (otherStrengths[0] ?? null) : null;
+    out.push(plain(lead));
+    if (shared !== null) {
+      out.push(strong(joinPhrases(others.map((group) => group.phrase))), plain(`を${shared}優先しました。`));
+    } else {
+      others.forEach((group, index) => {
+        out.push(strong(group.phrase), plain(`を${otherStrengths[index] ?? ""}${index < others.length - 1 ? "、" : "優先しました。"}`));
+      });
+    }
+  } else {
+    if (own !== undefined) {
+      out.push(...prioritySentence([own], ""));
+    }
+    if (others.length > 0) {
+      out.push(...prioritySentence(others, own === undefined ? "" : "一方、"));
+    }
+  }
+
+  const prioritySentences = (own === undefined ? 0 : 1) + (others.length > 0 ? 1 : 0);
+  const sameText = `${joinThemesOf(same)}では、どちらの選択肢も`;
+  if (same.length > 0 && kind === "OFFSET" && prioritySentences >= 2) {
+    // 文が4つになるときは、「同程度」と、選んだ方向が分かれていることを、1文にまとめる
+    out.push(plain(sameText), strong("同程度と回答"), plain("しており、質問によって選んだ方向が分かれています。"));
+    return out;
+  }
   if (same.length > 0) {
-    out.push(plain(`${joinThemes(same.map((item) => item.theme))}では、どちらの選択肢も`), strong("同程度と回答"), plain("しました。"));
+    out.push(plain(sameText), strong("同程度と回答"), plain("しました。"));
   }
   if (kind === "OFFSET") {
     out.push(plain("質問によって選んだ方向が分かれています。"));

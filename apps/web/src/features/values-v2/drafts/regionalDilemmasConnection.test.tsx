@@ -228,7 +228,7 @@ describe("同じテーマの質問が2問あるとき（クイック版の3テ�
     expect(screen.getByText(DRAFT[1]?.situation ?? "")).toBeInTheDocument();
   });
 
-  it("政策比較へのリンクは分野ごとに1つで、その分野の最初の質問にだけ出し、説明の文は実際の分野の数を書く", () => {
+  it("政策比較へのリンクは分野ごとに1つで、そのテーマのカードに出し、説明の文は実際の分野の数を書く", () => {
     start(DRAFT_SET, { policyLinks: true });
     answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "skip", "Aをやや重視"]);
 
@@ -241,14 +241,19 @@ describe("同じテーマの質問が2問あるとき（クイック版の3テ�
     expect(screen.getAllByRole("link", { name: /^この分野の政策を見る/u }).map((link) => link.textContent)).toEqual(
       DRAFT_THEME_LABELS.map((label) => `この分野の政策を見る（${label}）`),
     );
-    DRAFT.forEach((question, index) => {
-      const inItem = within(mapItem(question.questionId)).queryAllByRole("link", { name: /^この分野の政策を見る/u });
-      // 各テーマの1問目（0、2、4番目）にだけリンクがある。スキップした質問でも、回答によらず同じ
-      expect(inItem, question.questionId).toHaveLength(index % 2 === 0 ? 1 : 0);
-    });
+    // 質問ごとの欄には、リンクを出さない。テーマごとのカード（3枚）に、リンクが1つずつあり、そのテーマの2問がある。
+    // スキップした質問でも、回答によらず同じ
+    for (const question of DRAFT) {
+      expect(within(mapItem(question.questionId)).queryAllByRole("link", { name: /^この分野の政策を見る/u }), question.questionId).toHaveLength(0);
+    }
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-theme-id]"));
+    expect(cards.map((card) => card.dataset.themeId)).toEqual(["POPULATION_REVITALIZATION", "DISASTER_PREVENTION", "EDUCATION_CHILDCARE"]);
+    for (const card of cards) {
+      expect(within(card).getAllByRole("link", { name: /^この分野の政策を見る/u })).toHaveLength(1);
+      expect(card.querySelectorAll("[data-question-id]")).toHaveLength(2);
+    }
     const note = document.querySelector("[data-policy-links-note='true']");
     expect(note).toHaveTextContent("3つの分野を、回答に関係なく同じ順番・同じ形で並べています。");
-    expect(note).toHaveTextContent("同じ分野の質問が2問以上あるときは、その分野の最初の質問にだけリンクを出します。");
     expect(note).toHaveTextContent("政策比較のデータは架空です。");
     expect(note?.textContent ?? "").not.toContain("6つの分野");
   });

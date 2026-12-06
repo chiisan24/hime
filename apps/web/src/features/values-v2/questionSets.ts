@@ -1,11 +1,14 @@
 import { computeValueAxes } from "./axisAnalysis.js";
 import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
+import { DEMO_DILEMMAS_12 } from "./demoDilemmas12.js";
 import type { UiDilemmaQuestion } from "./uiTypes.js";
 
 /*
  * 地域価値観診断（v2）の質問セットと、公開の画面（/values と /values/v2）で使うセットの決め方。
  *
- * - DEMO    : 画面を確かめるための架空の質問（demoDilemmas.ts）。公開の画面で使える。架空データであることを出す。
+ * - DEMO    : 画面を確かめるための架空の質問。公開の画面で使える。架空データであることを出す。
+ *             12問版（DEMO_QUESTION_SET_12。6テーマ×2問。demoDilemmas12.ts）が、公開の画面の質問。
+ *             6問版（DEMO_QUESTION_SET。6テーマに1問ずつ。demoDilemmas.ts）は、質問の数に依存しないことの確認用に残している。
  * - DRAFT   : 地域課題に基づく未承認の下書き（drafts/）。公開の画面では使わない。テストと、ローカル専用のプレビュー
  *             （values-v2-preview.html#regional-draft。Vite のビルドの入口ではないので dist に入らない）だけで表示する。
  * - APPROVED: 人の承認（A5 質問の文面と考え方A・B、A6 6軸との対応と計算仕様、A7 中立性の語の一覧と検査の結果）の
@@ -43,11 +46,21 @@ export type UiQuestionSet = Readonly<{
   approvals: readonly UiApprovalRecord[];
 }>;
 
+/** 6問の小さな構成（6テーマに1問ずつ）。公開の画面では使わない。質問の数に依存しないことの確認と、6問版の復元のために残す */
 export const DEMO_QUESTION_SET: UiQuestionSet = {
   setId: "demo-dilemmas",
   status: "DEMO",
-  label: "架空のデモ用の質問（6テーマに1問ずつ）",
+  label: "架空のデモ用の質問（6テーマに1問ずつ。6問）",
   questions: DEMO_DILEMMAS,
+  approvals: [],
+};
+
+/** 12問版（6テーマ×2問）。公開の画面の質問（PUBLIC_QUESTION_SET）。A5〜A7 の承認までは架空のデモ */
+export const DEMO_QUESTION_SET_12: UiQuestionSet = {
+  setId: "demo-dilemmas-12",
+  status: "DEMO",
+  label: "架空のデモ用の質問（6テーマに2問ずつ。12問）",
+  questions: DEMO_DILEMMAS_12,
   approvals: [],
 };
 
@@ -60,7 +73,8 @@ export type UiPublicationIssue =
   | `MISSING_APPROVAL_${UiApprovalGate}`
   | `INCOMPLETE_APPROVAL_${UiApprovalGate}`
   | "INVALID_QUESTIONS"
-  | "AXIS_NOT_ONCE_ON_EACH_SIDE";
+  | "AXIS_SIDES_NOT_BALANCED"
+  | "AXIS_COUNTS_NOT_EQUAL";
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -77,25 +91,29 @@ function isCompleteRecord(record: UiApprovalRecord): boolean {
 }
 
 /**
- * 結果画面とレーダーの前提（各軸が考え方A側に1回、B側に1回出る）と、計算が誤りにしないことを確かめる。
- * 前提が崩れると、結果画面の固定の文（「どの軸も2つの質問に、1回は考え方A、1回は考え方Bとして出てきます」）が誤りになる。
+ * 結果画面とレーダーの前提を確かめる。計算が誤りにしないことと、次の2つ。
+ * - どの軸も、考え方Aに出る回数と、考え方Bに出る回数が同じで、1回以上ある（A・Bの位置による偏りがない）。
+ * - どの軸も、出る回数が同じ（軸によって、回答の根拠になる質問の数が違わない）。
+ * 前提が崩れると、結果画面の「どの軸も、考え方Aとして○回、考え方Bとして○回出てきます」が誤りになる。
+ * 質問の数や、軸ごとの回数（1回ずつ、2回ずつ）は固定しない。
  */
 function structureIssuesOf(questions: readonly UiDilemmaQuestion[]): UiPublicationIssue[] {
   const issues: UiPublicationIssue[] = [];
   if (computeValueAxes({ questions, axes: UI_VALUE_AXES, answers: {} }).status !== "ANALYZED") {
     issues.push("INVALID_QUESTIONS");
   }
-  const onceOnEachSide = UI_VALUE_AXES.every(
-    (axis) =>
-      questions.filter((question) => question.optionA.valueAxisId === axis.axisId).length === 1 &&
-      questions.filter((question) => question.optionB.valueAxisId === axis.axisId).length === 1,
-  );
-  if (!onceOnEachSide) {
-    issues.push("AXIS_NOT_ONCE_ON_EACH_SIDE");
+  const counts = UI_VALUE_AXES.map((axis) => ({
+    a: questions.filter((question) => question.optionA.valueAxisId === axis.axisId).length,
+    b: questions.filter((question) => question.optionB.valueAxisId === axis.axisId).length,
+  }));
+  if (!counts.every((count) => count.a === count.b && count.a >= 1)) {
+    issues.push("AXIS_SIDES_NOT_BALANCED");
+  }
+  if (!counts.every((count) => count.a + count.b === (counts[0]?.a ?? 0) + (counts[0]?.b ?? 0))) {
+    issues.push("AXIS_COUNTS_NOT_EQUAL");
   }
   return issues;
 }
-
 /** 質問セットを公開の画面で使えない理由の一覧。空なら使える */
 export function publicationIssuesOf(set: UiQuestionSet): readonly UiPublicationIssue[] {
   const issues: UiPublicationIssue[] = [];
@@ -124,17 +142,17 @@ export function publicationIssuesOf(set: UiQuestionSet): readonly UiPublicationI
   return [...issues, ...structureIssuesOf(set.questions)];
 }
 
-/** 候補のセットが公開の画面で使えるときはそのセットを、使えないときは DEMO を返す（承認のない質問を出さない） */
+/** 候補のセットが公開の画面で使えるときはそのセットを、使えないときは DEMO（12問版）を返す（承認のない質問を出さない） */
 export function publicQuestionSetOf(candidate: UiQuestionSet): UiQuestionSet {
-  return publicationIssuesOf(candidate).length === 0 ? candidate : DEMO_QUESTION_SET;
+  return publicationIssuesOf(candidate).length === 0 ? candidate : DEMO_QUESTION_SET_12;
 }
 
 /**
- * 公開の画面（/values と /values/v2）で使う質問セット。A5〜A7 の承認までは DEMO のまま。
+ * 公開の画面（/values と /values/v2）で使う質問セット。A5〜A7 の承認までは、架空の DEMO（12問版）のまま。
  * 承認がそろったら、承認済みのセット（status が APPROVED で、A5〜A7 の承認の記録つき）を publicQuestionSetOf に渡す。
  * 下書き（drafts/）は、ここから読み込まない（公開のビルドに入れない。questionSets.test.ts が確かめる）。
  */
-export const PUBLIC_QUESTION_SET: UiQuestionSet = publicQuestionSetOf(DEMO_QUESTION_SET);
+export const PUBLIC_QUESTION_SET: UiQuestionSet = publicQuestionSetOf(DEMO_QUESTION_SET_12);
 
 /** 質問セットの状態ごとの表示の文言。APPROVED は架空データや下書きの表示を出さない */
 export const QUESTION_SET_LABELS: Readonly<

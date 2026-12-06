@@ -6,9 +6,11 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { DEMO_DILEMMAS } from "./demoDilemmas.js";
+import { DEMO_DILEMMAS_12 } from "./demoDilemmas12.js";
 import { DRAFT_REGIONAL_DILEMMAS, REGIONAL_DRAFT_QUESTION_SET } from "./drafts/regionalDilemmas.draft.js";
 import {
   DEMO_QUESTION_SET,
+  DEMO_QUESTION_SET_12,
   PUBLIC_QUESTION_SET,
   publicationIssuesOf,
   publicQuestionSetOf,
@@ -49,10 +51,11 @@ function approvedCopy(overrides: Partial<UiQuestionSet> = {}): UiQuestionSet {
 }
 
 describe("公開の画面で使う質問セット", () => {
-  it("A5〜A7 の承認までは、公開の画面（/values と /values/v2）は架空の DEMO を使い、使えない理由はない", () => {
-    expect(PUBLIC_QUESTION_SET).toBe(DEMO_QUESTION_SET);
+  it("A5〜A7 の承認までは、公開の画面（/values と /values/v2）は架空の DEMO（12問版）を使い、使えない理由はない", () => {
+    expect(PUBLIC_QUESTION_SET).toBe(DEMO_QUESTION_SET_12);
     expect(PUBLIC_QUESTION_SET.status).toBe("DEMO");
-    expect(PUBLIC_QUESTION_SET.questions).toBe(DEMO_DILEMMAS);
+    expect(PUBLIC_QUESTION_SET.questions).toBe(DEMO_DILEMMAS_12);
+    expect(PUBLIC_QUESTION_SET.questions).toHaveLength(12);
     expect(PUBLIC_QUESTION_SET.questions.every((question) => question.isDemo)).toBe(true);
     expect(publicationIssuesOf(PUBLIC_QUESTION_SET)).toEqual([]);
   });
@@ -61,7 +64,7 @@ describe("公開の画面で使う質問セット", () => {
     expect(REGIONAL_DRAFT_QUESTION_SET.status).toBe("DRAFT");
     expect(REGIONAL_DRAFT_QUESTION_SET.approvals).toEqual([]);
     expect(publicationIssuesOf(REGIONAL_DRAFT_QUESTION_SET)).toEqual(["DRAFT_IS_NOT_PUBLIC"]);
-    expect(publicQuestionSetOf(REGIONAL_DRAFT_QUESTION_SET)).toBe(DEMO_QUESTION_SET);
+    expect(publicQuestionSetOf(REGIONAL_DRAFT_QUESTION_SET)).toBe(DEMO_QUESTION_SET_12);
   });
 
   it("APPROVED は、A5・A6・A7 の承認の記録がそろわないと使えない（記録がない、足りない、欠けた項目がある）", () => {
@@ -96,7 +99,7 @@ describe("公開の画面で使う質問セット", () => {
       "APPROVED_QUESTION_MARKED_AS_DEMO",
     ]);
     for (const set of [approvedCopy({ approvals: [] }), { ...REGIONAL_DRAFT_QUESTION_SET, status: "APPROVED" as const }]) {
-      expect(publicQuestionSetOf(set)).toBe(DEMO_QUESTION_SET);
+      expect(publicQuestionSetOf(set)).toBe(DEMO_QUESTION_SET_12);
     }
   });
 
@@ -106,24 +109,38 @@ describe("公開の画面で使う質問セット", () => {
     expect(publicQuestionSetOf(approved)).toBe(approved);
   });
 
-  it("結果画面の前提（各軸が考え方A側に1回、B側に1回）が崩れたセットは、状態によらず使えない", () => {
+  it("結果画面の前提（どの軸も、考え方AとBに同じ回数ずつ出て、軸ごとの回数が同じ）が崩れたセットは、状態によらず使えない", () => {
     const [first, second, ...rest] = DEMO_DILEMMAS;
     if (first === undefined || second === undefined) {
       throw new Error("the demo questions are incomplete");
     }
     // 2問目の考え方Aを1問目と同じ軸にする（その軸がA側に2回、元の軸がA側に0回）
     const twice = [first, { ...second, optionA: { ...second.optionA, valueAxisId: first.optionA.valueAxisId } }, ...rest];
-    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: twice })).toContain("AXIS_NOT_ONCE_ON_EACH_SIDE");
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: twice })).toContain("AXIS_SIDES_NOT_BALANCED");
     // 1問目の考え方AとBを同じ軸にする（計算が誤りとして断る）
     const same = [{ ...first, optionB: { ...first.optionB, valueAxisId: first.optionA.valueAxisId } }, second, ...rest];
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: same })).toEqual(
-      expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_NOT_ONCE_ON_EACH_SIDE"]),
+      expect.arrayContaining(["INVALID_QUESTIONS", "AXIS_SIDES_NOT_BALANCED"]),
     );
+    // 公平性と暮らしの安定だけが、A側にもB側にも1回ずつ多く出る（A・Bは同じ回数だが、軸ごとの回数が違う）
+    const uneven = [
+      ...DEMO_DILEMMAS,
+      { ...first, questionId: "test-extra-1", optionA: { ...first.optionA, valueAxisId: "FAIRNESS" as const }, optionB: { ...first.optionB, valueAxisId: "STABILITY" as const } },
+      { ...first, questionId: "test-extra-2", optionA: { ...first.optionA, valueAxisId: "STABILITY" as const }, optionB: { ...first.optionB, valueAxisId: "FAIRNESS" as const } },
+    ];
+    expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: uneven })).toEqual(["AXIS_COUNTS_NOT_EQUAL"]);
     expect(publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [] })).toEqual(["NO_QUESTIONS"]);
     // DEMO に架空データの印のない質問が混ざると使えない
     expect(
       publicationIssuesOf({ ...DEMO_QUESTION_SET, questions: [{ ...first, isDemo: false }, second, ...rest] }),
     ).toEqual(["DEMO_QUESTION_NOT_MARKED"]);
+  });
+
+  it("質問の数も、軸ごとの回数も固定しない（6問版は1回ずつ、12問版は2回ずつで、どちらも使える）", () => {
+    expect(publicationIssuesOf(DEMO_QUESTION_SET)).toEqual([]);
+    expect(publicationIssuesOf(DEMO_QUESTION_SET_12)).toEqual([]);
+    expect(DEMO_QUESTION_SET.questions).toHaveLength(6);
+    expect(DEMO_QUESTION_SET_12.questions).toHaveLength(12);
   });
 });
 
@@ -138,7 +155,10 @@ describe("質問セットの状態ごとの表示と、テーマのまとめ方"
     expect(QUESTION_SET_LABELS.APPROVED).toEqual({ badge: null, banner: null, noticeTag: null, notice: null });
   });
 
-  it("テーマは重ねずに最初に出てくる順で数える（DEMO は6テーマに1問ずつ、DRAFT は3テーマに2問ずつ）", () => {
+  it("テーマは重ねずに最初に出てくる順で数える（6問版は6テーマに1問ずつ、12問版は6テーマに2問ずつ、DRAFT は3テーマに2問ずつ）", () => {
+    expect(themesOf(DEMO_DILEMMAS_12).map((theme) => [theme.themeId, theme.firstIndex, theme.count])).toEqual(
+      themesOf(DEMO_DILEMMAS).map((theme, index) => [theme.themeId, index * 2, 2]),
+    );
     expect(themesOf(DEMO_DILEMMAS).map((theme) => [theme.themeId, theme.firstIndex, theme.count])).toEqual(
       DEMO_DILEMMAS.map((question, index) => [question.themeId, index, 1]),
     );

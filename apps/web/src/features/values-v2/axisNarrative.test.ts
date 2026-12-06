@@ -102,11 +102,12 @@ describe("5段階の回答に応じた分析文", () => {
     ]);
   });
 
-  it("強さの違う回答が同じものを優先したときは、強さを文に出さず、詳しい分析の行で確かめられるようにする", () => {
+  it("強さの違う回答が同じものを優先したときは、同じ強さに見せず、テーマごとに強さを書き分ける", () => {
     // 公平性: 地域交通A強（+2）、医療・福祉B弱（+1）
     const narrative = narrativeOf(["AS", "NO", "NO", "BL", "NO", "NO"], "FAIRNESS");
     expect(narrative.kind).toBe("STRONG_THIS");
-    expect(narrative.detail).toBe("地域交通や医療・福祉では、公平な利用機会を優先しました。");
+    expect(narrative.detail).toBe("地域交通では、公平な利用機会を強く、医療・福祉ではやや優先しました。");
+    expect(strongParts(narrative)).toEqual(["公平な利用機会"]);
     expect(narrative.rows.map((row) => row.text)).toEqual([
       "「暮らしの安定」より「公平性」を強く選んだ",
       "「公共基盤の充実」より「公平性」をやや選んだ",
@@ -150,7 +151,7 @@ describe("傾きが0のときの区別", () => {
     const narrative = narrativeOf(["AS", "AS", "AS", "AS", "AS", "AS"], "FAIRNESS");
     expect(narrative.kind).toBe("OFFSET");
     expect(narrative.detail).toBe(
-      "地域交通では公平な利用機会を、医療・福祉では地域の施設や設備の充実を、どちらも強く優先しました。質問によって選んだ方向が分かれています。",
+      "地域交通では、公平な利用機会を強く優先しました。一方、医療・福祉では、地域の施設や設備の充実を強く優先しました。質問によって選んだ方向が分かれています。",
     );
     expect(strongParts(narrative)).toEqual(["公平な利用機会", "地域の施設や設備の充実"]);
     expect(narrative.detail).not.toMatch(/同程度|打ち消し/u);
@@ -163,7 +164,7 @@ describe("傾きが0のときの区別", () => {
     const narrative = narrativeOf(["NO", "BS", "NO", "NO", "NO", "BS"], "OPPORTUNITY");
     expect(narrative.kind).toBe("OFFSET");
     expect(narrative.detail).toBe(
-      "教育・子育てでは学びや挑戦の機会を、人口減少・地域活性化では地域の将来への投資を、どちらも強く優先しました。質問によって選んだ方向が分かれています。",
+      "教育・子育てでは、学びや挑戦の機会を強く優先しました。一方、人口減少・地域活性化では、地域の将来への投資を強く優先しました。質問によって選んだ方向が分かれています。",
     );
   });
 
@@ -172,7 +173,7 @@ describe("傾きが0のときの区別", () => {
       const map = narrativesOf(answersOf([key, key, key, key, key, key]));
       expect([...map.values()].map((narrative) => narrative.kind)).toEqual(Array.from({ length: 6 }, () => "OFFSET"));
       for (const narrative of map.values()) {
-        expect(narrative.detail).toMatch(/では.+を、.+では.+を、どちらも(強く|やや)優先しました。質問によって選んだ方向が分かれています。$/u);
+        expect(narrative.detail).toMatch(/では、.+を(強く|やや)優先しました。一方、.+では、.+を(強く|やや)優先しました。質問によって選んだ方向が分かれています。$/u);
       }
     }
   });
@@ -340,8 +341,9 @@ describe("すべての回答の組み合わせでの性質", () => {
         expect(narrative.segments.map((segment) => segment.text).join(""), where).toBe(narrative.detail);
         // 断定や、価値の優劣、人格・思想の推測、推薦に当たる語を使わない
         expect(text, where).not.toMatch(FORBIDDEN);
-        // 説明は2文まで。専門的な名前（「」つきの名前も）を、そのまま出さない
-        expect((narrative.detail.match(/。/gu) ?? []).length, where).toBeLessThanOrEqual(2);
+        // 説明は3文まで（この軸を優先した文、「一方、」で始まる比べた相手を優先した文、同程度または方向が分かれた旨の文）。
+        // 専門的な名前（「」つきの名前も）を、そのまま出さない
+        expect((narrative.detail.match(/。/gu) ?? []).length, where).toBeLessThanOrEqual(3);
         expect(narrative.detail, where).not.toContain("「");
         for (const name of TECHNICAL_NAMES) {
           expect(narrative.detail, `${where} ${name}`).not.toContain(name);
@@ -399,7 +401,7 @@ describe("すべての回答の組み合わせでの性質", () => {
     },
   );
 
-  it("説明は、2文までで、長くても140字以内（不自然に削らず、読める長さにとどめる）", () => {
+  it("説明は、3文までで、長くても140字以内（不自然に削らず、読める長さにとどめる）", () => {
     let longest = 0;
     for (let index = 0; index < UI_VALUE_AXES.length; index += 1) {
       for (const { narrative } of enumerateAxis(index)) {
