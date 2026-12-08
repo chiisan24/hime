@@ -15,7 +15,7 @@ import {
   HOME_NAVIGATION_STATE,
 } from "../../app/navigation.js";
 import { projectVisitorPresentation } from "../../app/public/visitorPresentation.js";
-import { getActivePastElection } from "../../services/electionData.js";
+import { getActiveLocalElection, getActivePastElection } from "../../services/electionData.js";
 import { BrandLogo } from "./BrandLogo.js";
 
 /**
@@ -158,8 +158,10 @@ export function AppShell({
   //   表示する文言も過去の選挙の側（#past-election）が持つので、公開ビルドには入らない。
   // デモ版の表示は、公開形態についての表示のため、どの画面でも残す。
   const electionIndependent = useIsElectionIndependentRoute();
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
-  const pastShell = electionIndependent ? null : (pastElection?.shell ?? null);
+  // ローカル検証用の実データ（LOCAL_REAL。分析者モードのビルドだけ）の表示も、同じ枠で出す
+  const pastShell = electionIndependent ? null : ((localElection ?? pastElection)?.shell ?? null);
 
   return (
     // スマホでは、下部固定ナビの高さ分だけ下に余白を取り、フッターが隠れないようにする

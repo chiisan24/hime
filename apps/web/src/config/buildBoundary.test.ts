@@ -13,9 +13,11 @@ import {
   assertIsolatedOutputRoot,
   BUILD_BOUNDARY_TARGETS,
   evaluateBuildBoundary,
+  evaluateLocalElectionExclusion,
   evaluatePastElectionExclusion,
   evaluateSourceContractModules,
   extractAnalystHomeTexts,
+  extractLocalElectionTexts,
   extractPastElectionTexts,
   extractRouteDescriptors,
   inspectBuildArtifact,
@@ -53,6 +55,15 @@ const PAST_ELECTION_MODULE_PATHS = [
   "src/services/visitorData.ts",
   "src/app/public/pastElection.tsx",
 ] as const;
+
+/** The local verification data (LOCAL_REAL) modules; only the Analyst Build may bundle them. */
+const LOCAL_ELECTION_MODULE_PATHS = [
+  "src/app/public/localElection.tsx",
+  "src/app/public/localElectionScreens.tsx",
+  "src/data/local/electionRealParse.ts",
+] as const;
+/** A string that only the local election modules carry (the export's `kind` value). */
+const LOCAL_ELECTION_MARKER = "ELECTION_REAL_LOCAL_EXPORT";
 
 /** `\uXXXX` escapes for every non-ASCII code unit; `upperCase` picks the hex digit case. */
 function unicodeEscaped(text: string, upperCase = false): string {
@@ -479,9 +490,152 @@ describe("Visitor/Analyst build boundary checker", () => {
       );
 
       const inspection = await inspectBuildArtifact({ webRoot, outputRoot: root, requestedMode: "visitor" });
-      expect(inspection.violations).toEqual([
+      // A candidate who stood in both elections is also found by the local election check when the
+      // local-only export exists; this test is about the past election texts.
+      expect(inspection.violations.filter((violation) => violation.includes("past election"))).toEqual([
         `dist/assets/leaked.js: emits the past election text "${leakedText}"`,
       ]);
+    }
+  });
+
+  it("keeps the local election modules and texts out of the Visitor Build, while the Analyst Build bundles them", async () => {
+    async function emittedText(outputDirectory: string): Promise<string> {
+      const assetsDirectory = path.join(outputRoot, outputDirectory, "assets");
+      const files = (await readdir(assetsDirectory)).filter((name) => /\.(?:js|css)$/u.test(name));
+      expect(files.length).toBeGreaterThan(0);
+      const texts = await Promise.all(
+        files.map((name) => readFile(path.join(assetsDirectory, name), "utf8")),
+      );
+      return texts.join("\n").toLowerCase();
+    }
+
+    const visitorPaths = artifacts.visitor.manifest.modules.map(({ path: modulePath }) => modulePath);
+    const analystPaths = artifacts.analyst.manifest.modules.map(({ path: modulePath }) => modulePath);
+    for (const modulePath of LOCAL_ELECTION_MODULE_PATHS) {
+      expect(visitorPaths).not.toContain(modulePath);
+      expect(analystPaths).toContain(modulePath);
+    }
+    expect(visitorPaths).not.toContain("src/data/local/electionRealTypes.ts");
+
+    expect(checkerRun.stdout).toMatch(/^BUILD_BOUNDARY_OK LOCAL_ELECTION_EXCLUDED VISITOR dist texts=\d+ assets=[1-9]\d*/mu);
+    expect(checkerRun.stdout).not.toContain("LOCAL_ELECTION_EXCLUDED ANALYST");
+
+    // The data file is read only by the Analyst Build (a glob in localElection.tsx).
+    const visitorText = await emittedText("dist");
+    const analystText = await emittedText("dist-analyst");
+    for (const form of emittedForms(LOCAL_ELECTION_MARKER)) {
+      expect(visitorText).not.toContain(form);
+    }
+    // The same scan finds the marker in the Analyst bundle, so the absence above is meaningful.
+    expect(analystText).toContain(LOCAL_ELECTION_MARKER.toLowerCase());
+  });
+
+  it("extracts the strings that identify the local election data from the local-only export", () => {
+    const exported = JSON.stringify({
+      candidates: [{ candidateId: "test-a", name: "テスト 一郎", nameForms: ["テスト 一郎", "テスト一郎"] }],
+      election: { electionId: "test-governor-2099", name: "架空県知事選挙（テスト）" },
+      materials: [{ officialUrl: "https://example.invalid/test-count", sha256: "b".repeat(64), title: "テスト用の開票結果" }],
+    });
+
+    expect(extractLocalElectionTexts(exported)).toEqual(
+      expect.arrayContaining([
+        LOCAL_ELECTION_MARKER,
+        "test-governor-2099",
+        "架空県知事選挙（テスト）",
+        "テスト 一郎",
+        "テスト一郎",
+        "https://example.invalid/test-count",
+        "b".repeat(64),
+        "テスト用の開票結果",
+      ]),
+    );
+    // Strings too short to identify the data are left out.
+    expect(extractLocalElectionTexts(JSON.stringify({ candidates: [{ candidateId: "a", name: "ab" }] }))).toEqual(
+      extractLocalElectionTexts(undefined),
+    );
+    // A missing or unreadable export leaves only the fixed marker strings.
+    expect(extractLocalElectionTexts(undefined)).toEqual(
+      expect.arrayContaining([LOCAL_ELECTION_MARKER, "ローカル検証用の実データ", "election-real.json"]),
+    );
+    expect(extractLocalElectionTexts("{ not json")).toEqual(extractLocalElectionTexts(undefined));
+  });
+
+  it("rejects a Visitor Build that bundles a local election module or embeds a local election text", () => {
+    const visitor = artifacts.visitor;
+    const analyst = artifacts.analyst;
+    const localModulePath = "src/app/public/localElectionScreens.tsx";
+    const localTexts = extractLocalElectionTexts(
+      JSON.stringify({ election: { electionId: "test-governor-2099", name: "架空県知事選挙（テスト）" } }),
+    );
+    const evaluateLocal = (
+      overrides: Partial<{
+        manifest: WebModuleManifest;
+        sources: ReadonlyMap<string, string>;
+        texts: readonly string[];
+      }> = {},
+    ) =>
+      evaluateLocalElectionExclusion({
+        target: visitor.target,
+        manifest: overrides.manifest ?? visitor.manifest,
+        sources: overrides.sources ?? visitor.sources,
+        localElectionTexts: overrides.texts ?? localTexts,
+      });
+
+    expect(evaluateLocal()).toEqual([]);
+    // The Analyst Build may keep the local election.
+    expect(
+      evaluateLocalElectionExclusion({
+        target: analyst.target,
+        manifest: analyst.manifest,
+        sources: analyst.sources,
+        localElectionTexts: localTexts,
+      }),
+    ).toEqual([]);
+
+    expect(
+      evaluateLocal({
+        manifest: {
+          ...visitor.manifest,
+          modules: [...visitor.manifest.modules, moduleEntry(analyst, localModulePath)],
+        },
+      }),
+    ).toEqual([`${localModulePath}: local election module is bundled into the Visitor Build`]);
+
+    expect(
+      evaluateLocal({
+        sources: withSource(
+          visitor,
+          "src/app/public/pages.tsx",
+          (sourceText) => `${sourceText}\nexport const LEAKED_NAME = "架空県知事選挙（テスト）";\n`,
+        ),
+      }),
+    ).toEqual([
+      'src/app/public/pages.tsx: contains the local election text "架空県知事選挙（テスト）" in the Visitor Build',
+    ]);
+
+    // Without the marker strings the check fails closed instead of passing vacuously.
+    expect(evaluateLocal({ texts: [] })).toEqual([
+      "the local election marker texts are missing from the reference texts",
+    ]);
+  });
+
+  it("finds a local election text emitted into a Visitor asset as raw UTF-8 or as unicode escapes", async () => {
+    for (const [index, encoded] of [
+      LOCAL_ELECTION_MARKER,
+      LOCAL_ELECTION_MARKER.toLowerCase(),
+      unicodeEscaped("ローカル検証用の実データ"),
+    ].entries()) {
+      const root = path.join(workspace.path, `local-election-leak-${index}`);
+      await cp(outputRoot, root, { recursive: true });
+      await writeFile(
+        path.join(root, "dist", "assets", "leaked.js"),
+        `export const leaked = "${encoded}";\n`,
+        "utf8",
+      );
+
+      const inspection = await inspectBuildArtifact({ webRoot, outputRoot: root, requestedMode: "visitor" });
+      expect(inspection.violations.filter((violation) => violation.includes("local election"))).toHaveLength(1);
+      expect(inspection.violations.filter((violation) => violation.includes("past election"))).toEqual([]);
     }
   });
 

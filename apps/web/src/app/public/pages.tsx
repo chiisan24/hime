@@ -23,6 +23,7 @@ import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "../../features/values-
 import { formatJapaneseDate } from "../../services/dateLabel.js";
 import {
   candidateDetailPath,
+  getActiveLocalElection,
   getActivePastElection,
   getMockElectionData,
   isElectionDestinationAvailable,
@@ -96,6 +97,9 @@ const COMPARISON_FIELD_NOTES: Readonly<Partial<Record<(typeof COMPARISON_FIELDS)
 /*
  * 選挙関連ページ（選挙日程・候補者・政策比較・会場閲覧）の表示データの切り替え。
  * 使うデータの種類は data/electionDataSource.ts の設定で決まる（services/electionData.ts）。
+ * - LOCAL_REAL: ローカル検証用の実データ（公式資料から取り込んだ令和8年の選挙）の画面（localElectionScreens.tsx）を表示する。
+ *              画面と実データは #local-election からだけ読み込み、このファイルには置かない。
+ *              分析者モードのビルドだけに含まれ、利用者向けの公開ビルドとテストでは MOCK と同じになる（vite.config.ts）。
  * - PAST_REAL: 過去の選挙（2022年）の既存の画面（pastElection.tsx の PastXxxPage）を表示する。
  *              過去の選挙の画面とデータは #past-election からだけ読み込み、このファイルには置かない。
  *              利用者向けの公開ビルドには含まれない（vite.config.ts）ため、そのビルドでは MOCK と同じになる。
@@ -803,6 +807,11 @@ const MOCK_HOME_LINK_BASES: readonly Readonly<{ page: ElectionPageId; link: Feat
  * モックは4つのページの入口をいつも出し、候補者ごとの入口は、モックデータの候補者の分だけ出す。
  */
 function homeLinksForActiveSource(): readonly FeatureLink[] {
+  const localElection = getActiveLocalElection();
+  if (localElection !== null) {
+    return localElection.homeLinks;
+  }
+
   const pastElection = getActivePastElection();
   if (pastElection !== null) {
     return pastElection.homeLinks;
@@ -852,6 +861,11 @@ const HOME_MENU_REGION_NAME = "会場閲覧のP0画面";
 
 function homeTileDetail(link: FeatureLink): HomeTileDetail {
   const fallback: HomeTileDetail = { title: link.label, description: link.description, preparing: false };
+  const localElection = getActiveLocalElection();
+  if (localElection !== null) {
+    return localElection.homeTileDetails[link.to] ?? fallback;
+  }
+
   const pastElection = getActivePastElection();
   if (pastElection !== null) {
     return pastElection.homeTileDetails[link.to] ?? fallback;
@@ -953,10 +967,13 @@ export function VisitorHomePage() {
   const menuLinks = VISITOR_HOME_LINKS.filter(
     (link) => !link.to.startsWith(CANDIDATE_DETAIL_PREFIX),
   );
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  /** 過去の選挙・ローカル検証用の実データの画面を出しているか（モックデータの画面ではないか） */
+  const embeddedElectionShown = localElection !== null || pastElection !== null;
   const mockSchedule = getMockElectionData().schedule;
-  /** モックデータが1ページ分でも設定されているか（過去の選挙の設定では false） */
-  const mockProvided = pastElection === null && hasAnyMockElectionPage();
+  /** モックデータが1ページ分でも設定されているか（過去の選挙・実データの設定では false） */
+  const mockProvided = !embeddedElectionShown && hasAnyMockElectionPage();
   const hasElectionMenu = menuLinks.length > 0;
 
   return (
@@ -1000,7 +1017,7 @@ export function VisitorHomePage() {
                     icon={link.icon}
                     label={link.label}
                     preparing={detail.preparing}
-                    {...(pastElection === null ? { preparingLabel: DEVELOPMENT_LABEL } : {})}
+                    {...(embeddedElectionShown ? {} : { preparingLabel: DEVELOPMENT_LABEL })}
                     subLinks={
                       link.to === CANDIDATE_LIST_PATH && candidateLinks.length > 0 ? (
                         <CandidateSubLinks links={candidateLinks} />
@@ -1018,9 +1035,12 @@ export function VisitorHomePage() {
 
       {/*
         選挙情報：今表示できる値だけ。過去の選挙（選挙情報のカードと政策の準備状態）は、
-        設定が PAST_REAL で、このビルドに過去の選挙が含まれるときだけ出す
+        設定が PAST_REAL で、このビルドに過去の選挙が含まれるときだけ出す。
+        ローカル検証用の実データも同じで、設定が LOCAL_REAL で、このビルドに実データの画面が含まれるときだけ出す
       */}
-      {pastElection === null ? (
+      {localElection !== null ? (
+        <localElection.HomeElectionSummary />
+      ) : pastElection === null ? (
         <>
           {/* モックデータの選挙情報。未設定なら、同じカードの構成のまま「デモ用データ未設定」と出す */}
           <SectionCard
@@ -1075,17 +1095,29 @@ export function VisitorHomePage() {
  * 設定を PAST_REAL にすると元のまま表示できる。
  */
 export function SchedulePage() {
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  if (localElection !== null) {
+    return <localElection.SchedulePage />;
+  }
   return pastElection === null ? <MockSchedulePage /> : <pastElection.SchedulePage />;
 }
 
 export function CandidatesPage() {
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  if (localElection !== null) {
+    return <localElection.CandidatesPage />;
+  }
   return pastElection === null ? <MockCandidatesPage /> : <pastElection.CandidatesPage />;
 }
 
 export function CandidateDetailPage() {
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  if (localElection !== null) {
+    return <localElection.CandidateDetailPage />;
+  }
   return pastElection === null ? (
     <MockCandidateDetailPage />
   ) : (
@@ -1098,7 +1130,11 @@ export function CandidateDetailPage() {
  * 省略すると先頭のテーマを選ぶ。URL からの受け取りは、ComparisonThemePage（/comparison/:themeId）が行う。
  */
 export function ComparisonPage({ initialThemeId }: Readonly<{ initialThemeId?: unknown }> = {}) {
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  if (localElection !== null) {
+    return <localElection.ComparisonPage />;
+  }
   return pastElection === null ? (
     <MockComparisonPage initialThemeId={initialThemeId} />
   ) : (
@@ -1118,7 +1154,11 @@ export function ComparisonThemePage() {
 }
 
 export function VenuePage() {
+  const localElection = getActiveLocalElection();
   const pastElection = getActivePastElection();
+  if (localElection !== null) {
+    return <localElection.VenuePage />;
+  }
   return pastElection === null ? <MockVenuePage /> : <pastElection.VenuePage />;
 }
 

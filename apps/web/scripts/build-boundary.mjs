@@ -40,6 +40,29 @@ const PAST_ELECTION_MODULES = Object.freeze([
   "src/services/visitorData.ts",
   "src/app/public/pastElection.tsx",
 ]);
+/**
+ * The local verification data (LOCAL_REAL): the modules that read the exported official
+ * election data and render it. Only the Analyst Build may bundle them.
+ */
+const LOCAL_ELECTION_MODULES = Object.freeze([
+  "src/app/public/localElection.tsx",
+  "src/app/public/localElectionScreens.tsx",
+  "src/data/local/electionRealParse.ts",
+  "src/data/local/electionRealTypes.ts",
+]);
+/**
+ * Strings that only the local election modules carry. They hold no election data, so they are
+ * always available as a reference, even when the export file does not exist (for example in CI).
+ */
+const LOCAL_ELECTION_MARKER_TEXTS = Object.freeze([
+  "ELECTION_REAL_LOCAL_EXPORT",
+  "ローカル検証用の実データ",
+  "election-real.json",
+]);
+/** The local-only export of the official election data (Git ignored), relative to the repository root. */
+const LOCAL_ELECTION_EXPORT_PATH = Object.freeze(["data", "real", "election", "export", "election-real.json"]);
+/** Shorter strings are too common to identify the local election data. */
+const LOCAL_ELECTION_MIN_TEXT_LENGTH = 4;
 /** Declarations whose string literals identify the past election: its id, name, date, and candidates. */
 const PAST_ELECTION_IDENTIFYING_DECLARATIONS = Object.freeze(["TARGET_ELECTION", "TARGET_CANDIDATES"]);
 /** Emitted files that are scanned as text for past election strings. */
@@ -957,6 +980,89 @@ export function evaluatePastElectionExclusion({ target, manifest, sources, pastE
   return Object.freeze(violations);
 }
 
+/**
+ * Extracts the strings that identify the local election data, so a Visitor Build can be checked
+ * for their absence: the fixed marker strings of the local election modules, plus (when the
+ * export file exists) the election id and name, candidate ids and names, and the official URL,
+ * title and checksum of each material. An unreadable export yields only the marker strings.
+ */
+export function extractLocalElectionTexts(exportText) {
+  const texts = new Set(LOCAL_ELECTION_MARKER_TEXTS);
+  let data = null;
+  try {
+    data = exportText === undefined ? null : JSON.parse(exportText);
+  } catch {
+    data = null;
+  }
+  if (!isPlainObject(data)) {
+    return Object.freeze([...texts].sort());
+  }
+
+  const add = (value) => {
+    if (typeof value === "string" && value.trim().length >= LOCAL_ELECTION_MIN_TEXT_LENGTH) {
+      texts.add(value);
+    }
+  };
+  if (isPlainObject(data.election)) {
+    add(data.election.electionId);
+    add(data.election.name);
+  }
+  for (const candidate of Array.isArray(data.candidates) ? data.candidates : []) {
+    if (isPlainObject(candidate)) {
+      add(candidate.candidateId);
+      add(candidate.name);
+      for (const form of Array.isArray(candidate.nameForms) ? candidate.nameForms : []) {
+        add(form);
+      }
+    }
+  }
+  for (const material of Array.isArray(data.materials) ? data.materials : []) {
+    if (isPlainObject(material)) {
+      add(material.officialUrl);
+      add(material.title);
+      add(material.sha256);
+    }
+  }
+
+  return Object.freeze([...texts].sort());
+}
+
+/**
+ * Checks that a Visitor Build bundles no local election module and that no bundled module embeds
+ * a local election text in its runtime strings. The Analyst Build may include the local election,
+ * so other build targets yield no violations.
+ */
+export function evaluateLocalElectionExclusion({ target, manifest, sources, localElectionTexts }) {
+  if (target.applicationMode !== "VISITOR") {
+    return Object.freeze([]);
+  }
+
+  const violations = [];
+  if (!LOCAL_ELECTION_MARKER_TEXTS.every((marker) => localElectionTexts.includes(marker))) {
+    violations.push("the local election marker texts are missing from the reference texts");
+  }
+  for (const entry of manifest.modules) {
+    if (LOCAL_ELECTION_MODULES.includes(entry.path)) {
+      violations.push(`${entry.path}: local election module is bundled into the Visitor Build`);
+    }
+  }
+  for (const [modulePath, sourceText] of sources) {
+    if (!ANALYZABLE_SOURCE_PATTERN.test(modulePath)) {
+      continue;
+    }
+    const runtimeStrings = [...analyzeModuleSource(modulePath, sourceText).runtimeStrings];
+    for (const text of localElectionTexts) {
+      if (runtimeStrings.some((value) => value.includes(text))) {
+        violations.push(
+          `${modulePath}: contains the local election text ${JSON.stringify(text)} in the Visitor Build`,
+        );
+      }
+    }
+  }
+
+  return Object.freeze(violations);
+}
+
 /** Forms a string can take in emitted JavaScript, lowercased: raw UTF-8 and `\uXXXX` escapes. */
 function emittedTextForms(text) {
   let escaped = "";
@@ -989,13 +1095,14 @@ export async function inspectEmittedPastElectionTexts({
   outputDirectory,
   displayDirectory,
   pastElectionTexts,
+  label = "past election",
 }) {
   const violations = [];
   const assets = (await listFilesRecursively(outputDirectory))
     .filter((file) => EMITTED_TEXT_ASSET_PATTERN.test(file))
     .sort();
   if (assets.length === 0) {
-    violations.push(`${displayDirectory}: no emitted text assets to scan for past election texts`);
+    violations.push(`${displayDirectory}: no emitted text assets to scan for ${label} texts`);
   }
 
   for (const asset of assets) {
@@ -1006,7 +1113,7 @@ export async function inspectEmittedPastElectionTexts({
     );
     for (const text of pastElectionTexts) {
       if (emittedTextForms(text).some((form) => emitted.includes(form))) {
-        violations.push(`${assetName}: emits the past election text ${JSON.stringify(text)}`);
+        violations.push(`${assetName}: emits the ${label} text ${JSON.stringify(text)}`);
       }
     }
   }
@@ -1451,6 +1558,20 @@ async function loadPastElectionTexts(webRoot) {
   }
 }
 
+/**
+ * The strings that identify the local election data: the fixed marker strings, plus the
+ * strings of the local-only export when it exists. A missing export is normal (it is Git ignored).
+ */
+async function loadLocalElectionTexts(webRoot) {
+  let exportText;
+  try {
+    exportText = await readFile(path.join(repositoryRootOf(webRoot), ...LOCAL_ELECTION_EXPORT_PATH), "utf8");
+  } catch {
+    exportText = undefined;
+  }
+  return extractLocalElectionTexts(exportText);
+}
+
 async function loadBoundaryReference(webRoot) {
   const analystPages = await readFile(path.join(webRoot, ANALYST_PAGES_MODULE), "utf8");
   const webPackage = JSON.parse(await readFile(path.join(webRoot, "package.json"), "utf8"));
@@ -1481,6 +1602,7 @@ export async function inspectBuildArtifact({ webRoot, outputRoot, requestedMode 
       moduleCount: 0,
       packages: Object.freeze([]),
       pastElectionScan: null,
+      localElectionScan: null,
       violations: Object.freeze(violations),
     });
 
@@ -1552,11 +1674,33 @@ export async function inspectBuildArtifact({ webRoot, outputRoot, requestedMode 
     });
   }
 
+  // The same holds for the local verification data (the official election data exported below
+  // data/real): it is for the Analyst Build only, never the public artifact.
+  let localElectionScan = null;
+  if (target.applicationMode === "VISITOR") {
+    const localElectionTexts = await loadLocalElectionTexts(webRoot);
+    violations.push(
+      ...evaluateLocalElectionExclusion({ target, manifest, sources, localElectionTexts }),
+    );
+    const emitted = await inspectEmittedPastElectionTexts({
+      outputDirectory: path.join(outputRoot, target.outputDirectory),
+      displayDirectory: target.outputDirectory,
+      pastElectionTexts: localElectionTexts,
+      label: "local election",
+    });
+    violations.push(...emitted.violations);
+    localElectionScan = Object.freeze({
+      textCount: localElectionTexts.length,
+      assetCount: emitted.assetCount,
+    });
+  }
+
   return Object.freeze({
     target,
     moduleCount: manifest.modules.length,
     packages: manifest.packages,
     pastElectionScan,
+    localElectionScan,
     violations: Object.freeze(violations),
   });
 }
@@ -1649,6 +1793,12 @@ export function formatBuildBoundaryReport(report) {
         lines.push(
           `BUILD_BOUNDARY_OK PAST_ELECTION_EXCLUDED ${label} ` +
             `texts=${artifact.pastElectionScan.textCount} assets=${artifact.pastElectionScan.assetCount}`,
+        );
+      }
+      if (artifact.localElectionScan !== null) {
+        lines.push(
+          `BUILD_BOUNDARY_OK LOCAL_ELECTION_EXCLUDED ${label} ` +
+            `texts=${artifact.localElectionScan.textCount} assets=${artifact.localElectionScan.assetCount}`,
         );
       }
     } else {

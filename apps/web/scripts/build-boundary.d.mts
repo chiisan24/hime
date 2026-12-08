@@ -64,12 +64,22 @@ export type PastElectionScan = Readonly<{
   assetCount: number;
 }>;
 
+/** What the local election (LOCAL_REAL) exclusion scan covered; only the Visitor Build is scanned. */
+export type LocalElectionScan = Readonly<{
+  /** Marker texts of the local election modules, plus the identifying texts of the local-only export when it exists. */
+  textCount: number;
+  /** Emitted text assets scanned for those texts. */
+  assetCount: number;
+}>;
+
 export type BuildArtifactInspection = Readonly<{
   target: BuildBoundaryTarget;
   moduleCount: number;
   packages: readonly string[];
   /** `null` for the Analyst Build and for artifacts that failed before the scan. */
   pastElectionScan: PastElectionScan | null;
+  /** `null` for the Analyst Build and for artifacts that failed before the scan. */
+  localElectionScan: LocalElectionScan | null;
   violations: readonly string[];
 }>;
 
@@ -134,11 +144,24 @@ export function evaluatePastElectionExclusion(
   }>,
 ): readonly string[];
 
+export function extractLocalElectionTexts(exportText: string | undefined): readonly string[];
+
+export function evaluateLocalElectionExclusion(
+  input: Readonly<{
+    target: BuildBoundaryTarget;
+    manifest: WebModuleManifest;
+    sources: ReadonlyMap<string, string>;
+    localElectionTexts: readonly string[];
+  }>,
+): readonly string[];
+
 export function inspectEmittedPastElectionTexts(
   input: Readonly<{
     outputDirectory: string;
     displayDirectory: string;
     pastElectionTexts: readonly string[];
+    /** Names the kind of text in the violation messages; defaults to "past election". */
+    label?: string;
   }>,
 ): Promise<
   Readonly<{
