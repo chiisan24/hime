@@ -257,11 +257,27 @@ const SimpleFileNameSchema = NonEmptyStringSchema.refine(
 );
 
 /**
- * The record of a conversion by a person from the format that the publisher offers (for example
- * xlsx) to the format that is taken in (CSV) (Req 7.24). A conversion is the work of a person and
- * cannot be reproduced by a machine, so the record names the person and the procedure.
- * Only a conversion that keeps every row is recorded: one row of the original is one row of the
- * result.
+ * The rows of the original of a conversion, apart (Req 7.24): all its rows, the rows that became
+ * the data rows of the result, and the rows that were left out, counted by reason (`TITLE`,
+ * `HEADER`, `NOTE`, `BLANK`, or a reason of the written procedure). A machine preprocessing
+ * (`table-flatten-v2`) records them; an earlier record does not have them.
+ */
+export const ConversionRowBreakdownSchema = z
+  .object({
+    originalTotalRowCount: z.number().int().nonnegative(),
+    originalDataRowCount: z.number().int().nonnegative(),
+    excludedRowCounts: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,39}$/u), z.number().int().nonnegative()),
+  })
+  .strict();
+
+/**
+ * The record of a conversion from the format that the publisher offers (for example xlsx) to the
+ * format that is taken in (CSV) (Req 7.24): by a machine preprocessing that a written procedure
+ * makes again byte for byte, or by a person, whose work cannot be reproduced by a machine. The
+ * record names who converted (the person, or who ran the preprocessing) and the procedure.
+ * Only a conversion that keeps every row is recorded: one data row of the original is one row of
+ * the result. `originalRowCount` counts the rows of the table (the header as one row and the data
+ * rows); `rowBreakdown`, when it is there, tells all the rows of the original apart.
  */
 export const SourceConversionSchema = z
   .object({
@@ -276,6 +292,7 @@ export const SourceConversionSchema = z
     correspondence: z.literal("ROWS_PRESERVED"),
     originalRowCount: z.number().int().nonnegative(),
     convertedRowCount: z.number().int().nonnegative(),
+    rowBreakdown: ConversionRowBreakdownSchema.optional(),
   })
   .strict()
   .superRefine((conversion, context) => {
@@ -285,6 +302,24 @@ export const SourceConversionSchema = z
         message: "The number of rows must be the same before and after the conversion",
         path: ["convertedRowCount"],
       });
+    }
+    const breakdown = conversion.rowBreakdown;
+    if (breakdown !== undefined) {
+      const excluded = Object.values(breakdown.excludedRowCounts).reduce((sum, count) => sum + count, 0);
+      if (breakdown.originalDataRowCount + excluded !== breakdown.originalTotalRowCount) {
+        context.addIssue({
+          code: "custom",
+          message: "All the rows of the original are the data rows and the rows that were left out",
+          path: ["rowBreakdown", "originalTotalRowCount"],
+        });
+      }
+      if (breakdown.originalDataRowCount + 1 !== conversion.convertedRowCount) {
+        context.addIssue({
+          code: "custom",
+          message: "The result has one header row and one row for each data row of the original",
+          path: ["rowBreakdown", "originalDataRowCount"],
+        });
+      }
     }
   });
 

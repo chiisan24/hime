@@ -6,10 +6,12 @@ import { fail, succeed } from "../draft/types.js";
 import type { Outcome } from "../draft/types.js";
 
 /**
- * The record of a conversion by a person (Req 7.24, design 3b). A publisher offers, for example, an
- * xlsx file. No dependency for xlsx is added: a person converts the file to CSV, one row of the
- * original to one row of the CSV, and the intake records the conversion in the source record. The
- * record is built from the files themselves, not from numbers that a person types:
+ * The record of a conversion (Req 7.24, design 3b). A publisher offers, for example, an xlsx file.
+ * No dependency for xlsx is added: the file is converted to CSV, one data row of the original to
+ * one row of the CSV, by the machine preprocessing (`real preprocess table`, whose record is the
+ * written procedure and gives the rows of the original apart: `rowBreakdown`) or by a person, and
+ * the intake records the conversion in the source record. The record is built from the files
+ * themselves, not from numbers that a person types:
  *
  *   - the SHA-256 of the original, of the CSV and of the written procedure are computed from the bytes;
  *   - the number of rows of the CSV is counted by the intake (the header and the data rows, without a
@@ -42,6 +44,11 @@ export type ConversionRequest = Readonly<{
   correspondence: "ROWS_PRESERVED";
   /** The rows of the original, the header included. */
   originalRowCount: number;
+  /**
+   * The rows of the original apart (`intake` of a `table-flatten-v2` record): all of them, the data rows, and the rows left out by
+   * reason. When it is given, it has to add up, and its data rows and the header have to be the rows of the CSV.
+   */
+  rowBreakdown?: Readonly<{ originalTotalRowCount: number; originalDataRowCount: number; excludedRowCounts: Readonly<Record<string, number>> }>;
 }>;
 
 export const CONVERSION_REFUSAL_CODES = ["CONVERSION_INVALID", "ROW_COUNT_MISMATCH"] as const;
@@ -78,6 +85,16 @@ export function buildConversion(request: ConversionRequest, converted: Readonly<
   if (!Number.isSafeInteger(request.originalRowCount) || request.originalRowCount < 0) {
     wrong.push("originalRowCount");
   }
+  const breakdown = request.rowBreakdown;
+  const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  if (
+    breakdown !== undefined &&
+    (!count(breakdown.originalTotalRowCount) ||
+      !count(breakdown.originalDataRowCount) ||
+      Object.entries(breakdown.excludedRowCounts).some(([reason, rows]) => !/^[A-Z][A-Z0-9_]{0,39}$/u.test(reason) || !count(rows)))
+  ) {
+    wrong.push("rowBreakdown");
+  }
   if (wrong.length > 0) {
     return fail({ code: "CONVERSION_INVALID", fields: wrong });
   }
@@ -85,6 +102,16 @@ export function buildConversion(request: ConversionRequest, converted: Readonly<
   const originalSha256 = Sha256Schema.parse(sha256Hex(request.originalBytes));
   if (request.originalRowCount !== converted.recordCount) {
     return fail({ code: "ROW_COUNT_MISMATCH", originalRowCount: request.originalRowCount, convertedRowCount: converted.recordCount });
+  }
+  if (breakdown !== undefined) {
+    const excluded = Object.values(breakdown.excludedRowCounts).reduce((sum, rows) => sum + rows, 0);
+    if (breakdown.originalDataRowCount + excluded !== breakdown.originalTotalRowCount) {
+      return fail({ code: "CONVERSION_INVALID", fields: ["rowBreakdown"] });
+    }
+    // The CSV has the header and one row for each data row of the original.
+    if (breakdown.originalDataRowCount + 1 !== converted.recordCount) {
+      return fail({ code: "ROW_COUNT_MISMATCH", originalRowCount: breakdown.originalDataRowCount + 1, convertedRowCount: converted.recordCount });
+    }
   }
 
   const parsed = SourceConversionSchema.safeParse({
@@ -98,6 +125,15 @@ export function buildConversion(request: ConversionRequest, converted: Readonly<
     correspondence: request.correspondence,
     originalRowCount: request.originalRowCount,
     convertedRowCount: converted.recordCount,
+    ...(breakdown === undefined
+      ? {}
+      : {
+          rowBreakdown: {
+            originalTotalRowCount: breakdown.originalTotalRowCount,
+            originalDataRowCount: breakdown.originalDataRowCount,
+            excludedRowCounts: { ...breakdown.excludedRowCounts },
+          },
+        }),
   });
   if (!parsed.success) {
     return fail({ code: "CONVERSION_INVALID", fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "conversion")))] });

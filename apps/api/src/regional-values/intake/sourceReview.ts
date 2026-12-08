@@ -85,6 +85,41 @@ async function replace(store: IntakeStore, relativePath: string, record: unknown
   }
 }
 
+/**
+ * The record of a source as it would be with the reviews given, checked as a whole, without writing it. `recordSourceReview` writes
+ * exactly this record, so a check made with this function before (the registration of a person, `real review check`) and the write
+ * judge a review the same way.
+ */
+export function previewSourceReview(current: RealSource, update: SourceReviewUpdate): Outcome<RealSource, ReviewRefusal> {
+  const given = givenOf(update);
+  if ("adoption" in given) {
+    // A source has no adoption: a data set does.
+    return fail({ code: "REVIEW_INVALID", fields: ["adoption"] });
+  }
+  if (Object.keys(given).length === 0) {
+    // A call that gives no review is a mistake, not a record.
+    return fail({ code: "REVIEW_EMPTY" });
+  }
+  const parsed = RealSourceSchema.safeParse({ ...current, ...given });
+  if (!parsed.success) {
+    return fail({ code: "REVIEW_INVALID", fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "record")))] });
+  }
+  return succeed(parsed.data);
+}
+
+/** The record of a data set as it would be with the reviews and the adoption given, checked as a whole, without writing it. */
+export function previewDatasetReview(current: DatasetRecord, update: DatasetReviewUpdate): Outcome<DatasetRecord, ReviewRefusal> {
+  const given = givenOf(update);
+  if (Object.keys(given).length === 0) {
+    return fail({ code: "REVIEW_EMPTY" });
+  }
+  const parsed = DatasetRecordSchema.safeParse({ ...current, ...given });
+  if (!parsed.success) {
+    return fail({ code: "REVIEW_INVALID", fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "record")))] });
+  }
+  return succeed(parsed.data);
+}
+
 /** Records the reviews of a person in the record of a source (one revision). Returns the record that was written. */
 export async function recordSourceReview(
   store: IntakeStore,
@@ -93,11 +128,9 @@ export async function recordSourceReview(
 ): Promise<Outcome<RealSource, ReviewRefusal>> {
   const given = givenOf(update);
   if ("adoption" in given) {
-    // A source has no adoption: a data set does.
     return fail({ code: "REVIEW_INVALID", fields: ["adoption"] });
   }
   if (Object.keys(given).length === 0) {
-    // A call that gives no review is a mistake, not a record.
     return fail({ code: "REVIEW_EMPTY" });
   }
   const sources = await readRealSources(store);
@@ -108,12 +141,12 @@ export async function recordSourceReview(
   if (current === undefined) {
     return fail({ code: "RECORD_NOT_FOUND" });
   }
-  const parsed = RealSourceSchema.safeParse({ ...current, ...given });
-  if (!parsed.success) {
-    return fail({ code: "REVIEW_INVALID", fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "record")))] });
+  const preview = previewSourceReview(current, update);
+  if (!preview.ok) {
+    return preview;
   }
-  const written = await replace(store, sourceRecordPath(current.sourceId, current.revision), parsed.data);
-  return written.ok ? succeed(parsed.data) : written;
+  const written = await replace(store, sourceRecordPath(current.sourceId, current.revision), preview.value);
+  return written.ok ? succeed(preview.value) : written;
 }
 
 /** Records the reviews and the adoption of a person in the record of a data set. Returns the record that was written. */
@@ -130,10 +163,10 @@ export async function recordDatasetReview(store: IntakeStore, datasetKey: string
   if (current === undefined) {
     return fail({ code: "RECORD_NOT_FOUND" });
   }
-  const parsed = DatasetRecordSchema.safeParse({ ...current, ...given });
-  if (!parsed.success) {
-    return fail({ code: "REVIEW_INVALID", fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "record")))] });
+  const preview = previewDatasetReview(current, update);
+  if (!preview.ok) {
+    return preview;
   }
-  const written = await replace(store, datasetRecordPath(current.datasetKey), parsed.data);
-  return written.ok ? succeed(parsed.data) : written;
+  const written = await replace(store, datasetRecordPath(current.datasetKey), preview.value);
+  return written.ok ? succeed(preview.value) : written;
 }
