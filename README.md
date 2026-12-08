@@ -78,7 +78,7 @@ Remove-Item Env:BEDROCK_LIVE_CHECK_APPROVAL
 
 ### 選挙レジストリ（ローカルCLI）
 
-選挙は`config/election/elections.json`にデータとして登録します（現在は2022年の選挙を登録済みです）。2026年の候補者は、公式資料で確認できるまで登録しません。
+選挙は`config/election/elections.json`にデータとして登録します（2022年の第20回選挙を登録済みで、解析の対象（`CURRENT`）です）。2026年の第21回選挙の候補者の氏名は、実在の候補者の情報なので、Gitに入れません。Git管理外のローカルファイル`data/real/election/elections-local.json`に置きます（愛媛県の公式資料（開票結果・選挙公報）で氏名を確認できたものだけを登録します）。形は`elections.json`と同じ（`{ "schemaVersion": 1, "elections": [...] }`）で、`CURRENT`ではない選挙だけを書きます。`npm run election-real`は、`elections.json`とこのファイルを合わせて検証して使い、IDの重複や`CURRENT`が2つになる場合は止まります。ファイルが壊れているときも、読み飛ばさずに止まります。ファイルがなければ、`elections.json`だけを使います。テストは、架空の氏名（`tests/harness/election-real/`）だけを使います。
 
 ```powershell
 npm run analysis -- election show
@@ -86,6 +86,52 @@ npm run analysis -- election change <選挙ID>
 ```
 
 `election change`は変更前後の選挙名と選挙IDを表示し、承認（`y`）した場合だけ保存します。保存に失敗しても元のファイルは変わりません。
+
+### 公式の選挙データの取り込みとローカル検証（ローカルCLI）
+
+愛媛県などの公式サイトで無料公開されている選挙資料を取り込み、ローカルの画面で確認します。公開（Vercel）版は、これまでどおりモックデータのままです。取り込んだデータは`data/real/`（Git管理外）にだけ置き、公開用のbundleには含めません。AWS（Bedrock）やその他のネットワークは使いません。AIによる補完、要約、評価、順位付けもしません。
+
+```powershell
+npm.cmd run election-real -- register
+npm.cmd run election-real -- build
+```
+
+- 取り込む資料の一覧は`config/election/real-materials.json`です。資料ごとに、公式URL、取得日時、原本のSHA-256、利用条件の確認結果、採用の判断を記録します。原本そのものは`data/real/raw/`に置きます（Git管理外）。原本の取得は、公式サイトからの手動のダウンロード（robots.txtと利用条件の確認が前提）で、このCLIは取得しません。認証が必要なページは取得しません。
+- `register`は、原本を再検証して`data/real/`のingest記録とSource Manifestに登録します。`build`は、登録した資料から事実（日程、候補者別の得票数、投票率など）を固定の規則で読み取り、すべての値に資料名・該当箇所・原文の引用をつけて、ローカル専用の書き出し`data/real/election/export/election-real.json`を作ります。読み取った値は、原文の引用が資料の中に見つかり、合計などの突き合わせに通ったものだけです。
+- 利用条件が不明な資料は、正式には採用せず、「候補として管理」（`EXCLUDED`）にします。事実が「承認済み」になるのは、人が`data/real/election/approvals.json`に承認を書き、かつ、その資料の利用条件が確認済み（`CONFIRMED`）で採用（`ADOPTED`）のときだけです。条件を満たさない承認は「未承認」のままです。
+- 選挙公報の本文が画像のときは、文字を読み取れません（OCRと人による原本との照合が必要）。政策の要約と比較は`NOT_READY`のままで、表示しません。
+
+画面で確認するときは、`apps/web/src/data/electionDataSource.ts`の`ELECTION_DATA_SOURCE`を、ローカルの確認のあいだだけ`"LOCAL_REAL"`に書き換え（コミットしません）、分析者モードで起動します。
+
+```powershell
+npm.cmd run dev:analyst
+```
+
+選挙日程・候補者・政策比較・会場閲覧の各画面に、値ごとの承認の状態（未承認 / 承認済み / 却下）と、利用条件が未確認であること、根拠（資料名・該当箇所・原文）が出ます。実データの画面を読み込めるのは分析者モードのビルドだけです。利用者向けのビルドとテストでは、設定を`"LOCAL_REAL"`にしてもモックデータの表示のままです（`npm run check:build-boundary`で、利用者向けのビルドに実データが入っていないことを確認します）。
+
+### 選挙公報のOCR：PaddleOCRとBedrock画像認識の比較（ローカルCLI）
+
+選挙公報の本文は画像で、文字の抽出にはOCRが要ります。2026-11-11のPaddleOCRの試験（`ocr compare`）は、領域BでF1 0.308となり、合格基準の0.95を満たしませんでした。領域Bは大きな縦書きの氏名と小さなふりがなで、検出されたのは2つの枠だけ（一方は横長の枠）でした。ONNX Runtimeは、この作業場所でも読み込めます。つまり、原因は実行環境ではなく、縦書きと小さな文字の認識精度です。この合格基準（0.95）は、引き下げません。`ocr-vision`は、基準を下回る値を受け付けません。
+
+画像認識の候補として、既存のBedrock Converse接続基盤にPNGの画像入力を足しました（画像は最大4枚、1枚3.75MB・一辺8,000ピクセルまで。画像のない要求は、これまでと同じです）。専用のコマンドを別に設けたのは、`npm run analysis`がBedrockを呼ばないという約束を守るためです。
+
+```powershell
+npm.cmd run ocr-vision -- plan --models haiku
+npm.cmd run ocr-vision -- eval --engines paddle,paddle-per-box,paddle-segmented,haiku
+npm.cmd run ocr-vision -- transcribe --source <sourceId> --page 1 --model haiku
+npm.cmd run ocr-vision -- review-pack --file <file.pdf> --tags B=vertical:name-heading
+```
+
+- `plan`は、自作のテスト画像（実在の人物・資料と無関係な、縦書きの氏名とふりがな、縦書き・横書きの本文）を、どのモデルに何回送り、いくらかかるかを表示します。何も送りません。呼び出し回数、1回ごとの典型の費用と最悪の費用、計画のダイジェストが出ます。
+- `eval`は、PaddleOCRとBedrockを、同じ画像・同じ基準で採点します。F1、適合率、再現率、CER、縦書き・横書きごと、氏名・本文・ふりがなごとの値、処理時間、推定費用を、数値だけで出します（`data/real/ocr-eval/`に保存。Git管理外）。基準は、`ocr compare`と同じ0.95です。1つの画像でも下回れば不合格で、縦書きの失敗を平均で隠しません。正解文が未確認のとき（`ocr truth`の下書きに「AIによる文字起こしの候補（未確認）」の注記が残っているとき）は、合格にしません（`INCONCLUSIVE`）。
+- 縦書きの精度を上げるため、PaddleOCRに前処理を足した版（`paddle-segmented`）も比較に入れました。モデルと設定は同じです。画像を白い隙間で文字のかたまり（氏名の見出し、列、段落）に切り、縦書きのかたまりは反時計回りに90度回して、列を行にしてから読みます。この作業場所で、自作のテスト画像6枚を測った値は次のとおりです（基準は0.95）。元のPaddleOCR（`paddle`）はF1が全体0.847、縦書き0.091、横書き0.994で、縦書きの本文は1文字も読めませんでした。`paddle-segmented`は全体0.998、縦書き0.992、横書き1.000で、6枚とも0.95以上でした。自作のきれいな画像での値です。実在の領域B（正解文が人の確認前の下書きなので、参考値）では、`paddle`が0.308（2026-11-11と同じ値）、`paddle-per-box`が0.500、`paddle-segmented`が0.162で、どれも基準に届きませんでした。実在の領域Bは、白い隙間による切り分けで、領域のほぼ全体（655×1299ピクセル）を占める1つのかたまりになり、氏名とふりがなを分けられませんでした（文字の大きさの差が大きく、隙間の基準が合いません）。実在の選挙公報での精度は、人が確認した正解文で測るまで分かりません。
+- 同じ自作のテスト画像6枚を、Haiku（`jp.anthropic.claude-haiku-5-5`、指示文`ocr-vision-v1`）で、実際にBedrockを呼んで測りました（2026-12-08。6回、計画のダイジェストを人が承認、費用上限0.01ドル。実在の資料は送っていません）。全体のF1は1.000（適合率1.000、再現率1.000）、CERは0.017で、縦書き・横書き・政策の本文・氏名の見出し・ふりがなのどれも1.000、6枚とも0.95以上でした。トークンは入力6,433・出力618、費用は約0.0010ドル、処理時間は6回で31.5秒です。原文にない文字の補完はなく、`■`も使いませんでした。差は、縦書きの氏名の並び順（ふりがなと氏名の順が、正解文と逆）と、縦書き本文で2列を1行にまとめた改行だけで、CERはこのためです。自作のきれいな画像での値で、実在の選挙公報での精度ではありません。
+- 自作のテスト画像の評価では、各エンジンが読んだ文字列と、欠落・読み違い・原文にない文字の位置を、`data/real/ocr-eval/<実行ID>/synthetic-readings.json`に保存します（架空の文章だけです。実在の資料の評価では、文字列は保存せず、数値だけを出します）。
+- `review-pack --file <file.pdf> [--tags ...]`は、人が原本と正解文を照らすための確認シートを作ります（`data/real/ocr/<SHA-256>/trial/review-pack/REVIEW.md`）。領域ごとの画像（OCRの枠を重ねない、原本の切り出し）、該当ページの全体図、今入力されている正解文（AIの下書きは、そうと分かる印つき）、確認箇所、`ocr truth`の手順を、1か所にまとめます。OCRの読み取り結果は載せません。このPCの中だけで動き、何も送りません。
+- Bedrockへ送るのは、承認した計画だけです。`plan`が出すダイジェストを、環境変数`BEDROCK_OCR_EVAL_APPROVAL`に入れたときだけ、計画どおりに送ります（画像や、モデルや、回答の長さが1つでも違えば、ダイジェストも違います）。費用の上限は`--max-cost-usd`（既定0.10、最大1.00）で、最悪の費用の合計が上限を超える計画は、送る前に止まります。再試行はしません。最初の失敗で止まります。
+- 実在の選挙公報の画像は、送信ゲートが開いたときだけ、Bedrockへ送ります。ゲートは、(1) Source Manifestで、その資料の利用条件が確認済み（`CONFIRMED`）で、記録のSHA-256が実ファイルと一致していること、(2) 人が、その資料（sourceId・revision・SHA-256）とモデルについて、`data/real/ocr-vision/transmission-approvals.json`に承認を書いていること、の両方で開きます。承認の形は、`{ "schemaVersion": 1, "approvals": [{ "sourceId", "revision", "sha256", "modelIds": [...], "approvedBy", "approvedAt", "basis" }] }`です。承認を書くのは人だけで、コードは書きません。閉じているあいだは、ページの描画もクライアントの作成もせず、何も送りません。
+- `transcribe`は、ページをこのPCで描画し、白い隙間で文字のかたまり（氏名の見出し、列、段落）に切り分け、1かたまりずつ送ります。結果は`data/real/ocr/<SHA-256>/vision-bedrock-<モデル>/`に、行ごと・かたまりごとに、ページ上の位置、モデル、指示文のバージョン、送った画像のSHA-256、トークン数、費用とともに保存します。読めない文字は`■`で出し、原文にない文字は書かせません。要約、評価、推薦はしません。保存した結果は、すべて`UNREVIEWED`（人が原本と照合するまで、文字として使いません）です。
+- 人による確認は、これまでと同じです。`ocr truth`で正解文を入力し、`ocr-vision eval --trial-file <file.pdf> --tags B=vertical:name-heading,A=horizontal:policy-body --source <sourceId>`で、同じ領域・同じ正解文のまま、PaddleOCRとBedrockを比べます。
 
 ## 必要環境
 

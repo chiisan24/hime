@@ -23,7 +23,9 @@
     "bedrock:smoke": "tsc -p tsconfig.json && node --env-file-if-exists=../../.env.local dist/aws/smoke.js",
     "bedrock:draft-check": "tsc -p tsconfig.json && node --env-file-if-exists=../../.env.local dist/regional-values/draftLiveCheckMain.js",
     "analysis": "tsc -p tsconfig.json && node dist/analysis/main.js",
-    "regional-values": "tsc -p tsconfig.json && node dist/regional-values/main.js"
+    "regional-values": "tsc -p tsconfig.json && node dist/regional-values/main.js",
+    "election-real": "tsc -p tsconfig.json && node dist/election/real/main.js",
+    "ocr-vision": "tsc -p tsconfig.json && node --env-file-if-exists=../../.env.local dist/ocr/vision/main.js"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock": "3.1162.0",
