@@ -48,6 +48,13 @@ export const MODEL_PRICE_USD_PER_MILLION_TOKENS: Readonly<Record<string, ModelPr
  */
 export const INPUT_TOKENS_PER_CODE_UNIT_CEILING = 2;
 
+/**
+ * Tokens that one picture may come to at most. The models count a picture by its size (about width x height / 750 tokens, after a picture
+ * larger than the model's limit is made smaller), so the cost of a picture is bounded by the largest size that a model reads
+ * (about 2,576 pixels on the long side, 4,784 tokens). It is a ceiling for a cap, not an estimate: the service reports the real count.
+ */
+export const INPUT_TOKENS_PER_IMAGE_CEILING = 4_800;
+
 /** One US dollar in the unit of this file: whole millionths, so that sums of costs have no rounding noise. */
 export const MICRO_USD_PER_USD = 1_000_000;
 
@@ -67,14 +74,20 @@ export function microUsdOf(price: ModelPrice, usage: ConverseUsage): number {
 }
 
 /** The most that a call can cost: the largest input that the characters can make, and the full output. `undefined` for a model without a price. */
-export function worstCaseMicroUsd(modelId: string, inputChars: number): number | undefined {
+export function worstCaseMicroUsd(
+  modelId: string,
+  inputChars: number,
+  /** Pictures add their ceiling to the input; a longer answer (`maxTokens`) replaces the default limit of the output. */
+  extra: Readonly<{ imageCount?: number; maxTokens?: number }> = {},
+): number | undefined {
   const price = priceOf(modelId);
   if (price === undefined) {
     return undefined;
   }
   return microUsdOf(price, {
-    inputTokens: Math.ceil(inputChars * INPUT_TOKENS_PER_CODE_UNIT_CEILING),
-    outputTokens: CONVERSE_MAX_TOKENS,
+    inputTokens:
+      Math.ceil(inputChars * INPUT_TOKENS_PER_CODE_UNIT_CEILING) + (extra.imageCount ?? 0) * INPUT_TOKENS_PER_IMAGE_CEILING,
+    outputTokens: extra.maxTokens ?? CONVERSE_MAX_TOKENS,
   });
 }
 
@@ -166,7 +179,10 @@ export function createLimitedConverseClient(inner: BedrockConverseClient, limits
       return refuse("CALL_LIMIT");
     }
     const inputChars = request.system.length + request.text.length;
-    const worst = worstCaseMicroUsd(request.modelId, inputChars);
+    // A malformed list is the client's to refuse; the count here only has to be a safe ceiling for the cost.
+    const imageCount = Array.isArray(request.images) ? request.images.length : 0;
+    const outputLimit = typeof request.maxTokens === "number" ? request.maxTokens : CONVERSE_MAX_TOKENS;
+    const worst = worstCaseMicroUsd(request.modelId, inputChars, { imageCount, maxTokens: outputLimit });
     if (worst === undefined) {
       return refuse("PRICE_UNKNOWN");
     }
@@ -194,7 +210,7 @@ export function createLimitedConverseClient(inner: BedrockConverseClient, limits
         usage: usage ?? null,
         stopReason: stopReason ?? null,
         actualMicroUsd: usage === undefined || price === undefined ? null : microUsdOf(price, usage),
-        outputHeadroom: usage === undefined ? null : Math.max(0, CONVERSE_MAX_TOKENS - usage.outputTokens),
+        outputHeadroom: usage === undefined ? null : Math.max(0, outputLimit - usage.outputTokens),
         shape: describeTextShape(result.value.text),
       });
     } else {

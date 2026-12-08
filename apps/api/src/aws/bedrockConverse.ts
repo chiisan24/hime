@@ -14,6 +14,12 @@ import { withReadyAwsConfig, type AwsEnvironment } from "../config/aws.js";
  * key sent as a Bearer token. It never logs, returns, or throws the key, the
  * request, or the response body: failures are fixed codes (plus an HTTP status
  * number). Hard limits are enforced here, not only in any UI.
+ *
+ * A request may carry pictures (`images`: PNG, for the model to read) and ask for a longer answer
+ * (`maxTokens`, for a transcription). Both are optional, and a request without them is the request
+ * that this client always sent. The bytes of a picture go to the service and nowhere else: they are
+ * never logged, returned or thrown, and the limits on their number, size and the answer are
+ * checked before anything is sent.
  */
 
 /** Model IDs the admin-issued key may call (Japan-domestic profiles). */
@@ -28,6 +34,18 @@ export const CONVERSE_MAX_TOKENS = 2_000;
 export const CONVERSE_TIMEOUT_MS = 30_000;
 export const CONVERSE_MAX_CALLS_PER_WINDOW = 10;
 export const CONVERSE_RATE_WINDOW_MS = 60_000;
+
+/**
+ * Limits of a request that carries images (transcription of a picture of text). A request without images keeps the limits above.
+ * The size limits are those of the Converse API for an image (3.75 MB, 8,000 pixels on a side); the others are this client's:
+ * few images, a longer answer for a transcription, and a longer wait for a model that reads an image.
+ */
+export const MAX_CONVERSE_IMAGES = 4;
+export const MAX_CONVERSE_IMAGE_BYTES = 3_750_000;
+export const MAX_CONVERSE_IMAGE_TOTAL_BYTES = 7_500_000;
+export const MAX_CONVERSE_IMAGE_SIDE_PX = 8_000;
+export const CONVERSE_VISION_MAX_TOKENS = 4_000;
+export const CONVERSE_VISION_TIMEOUT_MS = 60_000;
 
 const MAX_TOKEN_LENGTH = 4_096;
 const VISIBLE_ASCII_TOKEN = /^[\u0021-\u007E]+$/u;
@@ -87,10 +105,23 @@ export function thinkingLabelOf(thinking: ConverseThinking | undefined): string 
   return CONVERSE_EFFORTS.includes(thinking.effort) ? `ADAPTIVE_${thinking.effort.toUpperCase()}` : "INVALID";
 }
 
+/** A picture sent with the text of a request. Only PNG is accepted: it is what the page renderer produces, and it is lossless. */
+export type ConverseImage = Readonly<{ format: "png"; bytes: Uint8Array }>;
+
 export type ConverseRequest = Readonly<{
   modelId: string;
   system: string;
   text: string;
+  /**
+   * Pictures for the model to read, before the text. At most `MAX_CONVERSE_IMAGES`, each a PNG of at most `MAX_CONVERSE_IMAGE_BYTES`
+   * and `MAX_CONVERSE_IMAGE_SIDE_PX` pixels on a side. The bytes are sent to the service and are never logged, returned or thrown.
+   */
+  images?: readonly ConverseImage[];
+  /**
+   * The limit of the answer in tokens. Without it: `CONVERSE_MAX_TOKENS`. With images it may be raised to `CONVERSE_VISION_MAX_TOKENS`
+   * (a transcription is longer than a draft); without images it may only be lowered.
+   */
+  maxTokens?: number;
   /**
    * Without it the request is the one that was always sent, and the service uses its own default (adaptive thinking at the
    * default effort of the model). `maxTokens` is the same with or without it: `CONVERSE_MAX_TOKENS`.
@@ -153,7 +184,14 @@ export type BedrockConverseOptions = Readonly<{
   timeoutMs?: number;
 }>;
 
-type ValidInput = Readonly<{ modelId: string; system: string; text: string; thinking?: ConverseThinking }>;
+type ValidInput = Readonly<{
+  images?: readonly ConverseImage[];
+  maxTokens?: number;
+  modelId: string;
+  system: string;
+  text: string;
+  thinking?: ConverseThinking;
+}>;
 
 type BedrockConverseFailure = Extract<BedrockConverseResult, { ok: false }>;
 
@@ -194,10 +232,68 @@ function validateThinking(raw: unknown, modelId: string): ConverseThinking | und
   return null;
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+/** Signature (8), the length and type of IHDR (8), then its width and height (8). */
+const PNG_HEADER_LENGTH = 24;
+
+/** The width and height that the PNG header states, or `undefined` when the bytes do not start like a PNG. */
+export function pngSizeOf(bytes: Uint8Array): Readonly<{ height: number; width: number }> | undefined {
+  if (bytes.length < PNG_HEADER_LENGTH || PNG_SIGNATURE.some((value, index) => bytes[index] !== value)) {
+    return undefined;
+  }
+  // `IHDR` follows the four bytes of its length.
+  if (bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) {
+    return undefined;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { height: view.getUint32(20), width: view.getUint32(16) };
+}
+
+/**
+ * The pictures of a request, or `INPUT_INVALID` (not a list of PNGs, or a picture that cannot be a PNG of a size the service takes)
+ * or `INPUT_TOO_LONG` (more pictures or more bytes than the limits). `undefined` when the request has none.
+ */
+function validateImages(raw: unknown): readonly ConverseImage[] | undefined | BedrockConverseFailure {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return fail({ code: "INPUT_INVALID" });
+  }
+  if (raw.length > MAX_CONVERSE_IMAGES) {
+    return fail({ code: "INPUT_TOO_LONG" });
+  }
+
+  const images: ConverseImage[] = [];
+  let totalBytes = 0;
+  for (const entry of raw as readonly unknown[]) {
+    if (!isRecord(entry) || entry["format"] !== "png" || !(entry["bytes"] instanceof Uint8Array)) {
+      return fail({ code: "INPUT_INVALID" });
+    }
+    const bytes = entry["bytes"];
+    const size = pngSizeOf(bytes);
+    if (
+      size === undefined ||
+      size.width < 1 ||
+      size.height < 1 ||
+      size.width > MAX_CONVERSE_IMAGE_SIDE_PX ||
+      size.height > MAX_CONVERSE_IMAGE_SIDE_PX
+    ) {
+      return fail({ code: "INPUT_INVALID" });
+    }
+    totalBytes += bytes.length;
+    if (bytes.length > MAX_CONVERSE_IMAGE_BYTES || totalBytes > MAX_CONVERSE_IMAGE_TOTAL_BYTES) {
+      return fail({ code: "INPUT_TOO_LONG" });
+    }
+    images.push({ format: "png", bytes });
+  }
+  return images;
+}
+
 function validateInput(
   request: ConverseRequest,
 ): BedrockConverseFailure | ValidInput {
-  const { modelId, system, text, thinking } = request as Partial<
+  const { modelId, system, text, thinking, images, maxTokens } = request as Partial<
     Record<keyof ConverseRequest, unknown>
   >;
 
@@ -224,11 +320,28 @@ function validateInput(
     return fail({ code: "INPUT_INVALID" });
   }
 
+  const checkedImages = validateImages(images);
+  if (checkedImages !== undefined && "ok" in checkedImages) {
+    return checkedImages;
+  }
+
+  // A text request keeps its limit (it may be lowered); a request with pictures may ask for a longer answer.
+  const outputCeiling = checkedImages === undefined ? CONVERSE_MAX_TOKENS : CONVERSE_VISION_MAX_TOKENS;
+  let checkedMaxTokens: number | undefined;
+  if (maxTokens !== undefined) {
+    if (typeof maxTokens !== "number" || !Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > outputCeiling) {
+      return fail({ code: "INPUT_INVALID" });
+    }
+    checkedMaxTokens = maxTokens;
+  }
+
   return {
     modelId,
     system,
     text,
     ...(checkedThinking === undefined ? {} : { thinking: checkedThinking }),
+    ...(checkedImages === undefined ? {} : { images: checkedImages }),
+    ...(checkedMaxTokens === undefined ? {} : { maxTokens: checkedMaxTokens }),
   };
 }
 
@@ -348,12 +461,12 @@ async function discardBody(response: ConverseHttpResponse): Promise<void> {
   }
 }
 
-function clampTimeout(timeoutMs: number | undefined): number {
+function clampTimeout(timeoutMs: number | undefined, ceiling = CONVERSE_TIMEOUT_MS): number {
   return typeof timeoutMs === "number" &&
     Number.isFinite(timeoutMs) &&
     timeoutMs > 0
-    ? Math.min(timeoutMs, CONVERSE_TIMEOUT_MS)
-    : CONVERSE_TIMEOUT_MS;
+    ? Math.min(timeoutMs, ceiling)
+    : ceiling;
 }
 
 export function createBedrockConverseClient(
@@ -366,6 +479,7 @@ export function createBedrockConverseClient(
     options.getToken ?? (() => environment[BEDROCK_BEARER_TOKEN_ENV_NAME]);
   const now = options.now ?? Date.now;
   const timeoutMs = clampTimeout(options.timeoutMs);
+  const visionTimeoutMs = clampTimeout(options.timeoutMs, CONVERSE_VISION_TIMEOUT_MS);
 
   let inFlight = false;
   let admittedAt: number[] = [];
@@ -398,15 +512,19 @@ export function createBedrockConverseClient(
     admittedAt.push(startedAt);
     inFlight = true;
 
-    const signal = AbortSignal.timeout(timeoutMs);
+    const signal = AbortSignal.timeout(input.images === undefined ? timeoutMs : visionTimeoutMs);
     const url = `https://bedrock-runtime.${config.region}.amazonaws.com/model/${encodeURIComponent(
       input.modelId,
     )}/converse`;
     const additionalModelRequestFields = additionalFieldsOf(input.thinking);
+    // The pictures come before the text. Their bytes are sent as Base64, as the Converse API takes them.
+    const imageBlocks = (input.images ?? []).map((image) => ({
+      image: { format: image.format, source: { bytes: Buffer.from(image.bytes).toString("base64") } },
+    }));
     const body = JSON.stringify({
       system: [{ text: input.system }],
-      messages: [{ role: "user", content: [{ text: input.text }] }],
-      inferenceConfig: { maxTokens: CONVERSE_MAX_TOKENS },
+      messages: [{ role: "user", content: [...imageBlocks, { text: input.text }] }],
+      inferenceConfig: { maxTokens: input.maxTokens ?? CONVERSE_MAX_TOKENS },
       ...(additionalModelRequestFields === undefined
         ? {}
         : { additionalModelRequestFields }),
