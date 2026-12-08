@@ -37,8 +37,8 @@
 | 事実項目の正確性 | F1〜F4 | `PROVISIONAL`（再計算は4件とも一致） | `verify-fact` | 6、10.1 |
 | 外部AIへの送信可否 | T1〜T3 | `UNKNOWN`。実データを Bedrock へ送るかも、ここで決まる | `real review` | 7、10.2 |
 | AI生成結果の正確性と中立性 | 課題候補 | まだない（上の3つが済んでから作る） | `draft list`、`draft review --adopt` または `--reject` | 13 |
-| 質問内容の中立性 | A5〜A7 | 12問は未承認の下書き（DRAFT） | 承認の記録（[v2-regional-redesign.md](v2-regional-redesign.md) の8） | 13 |
-| 公開可否 | A8 | 未決定。公開の `/values` は架空のデモのまま。試作は開発サーバーのプレビューだけで動く | — | 13 |
+| 質問内容の中立性 | A5〜A7 | 公開の画面は架空のデモ12問（main の PR #27）。機械の検査は通った（[values-12-question-design.md](values-12-question-design.md) の11）。地域課題の下書き12問（DRAFT）は公開しない | 承認の記録（[v2-regional-redesign.md](v2-regional-redesign.md) の8） | 13 |
+| 公開可否 | A8 | 未決定。公開の `/values` は架空のデモ12問（どれも仮想的な判断場面）。実データの根拠の試作は開発サーバーのプレビューだけで動く | — | 13 |
 
 管理者（教員）に確認してもらうこと: 7.1 の表（どれも読むだけの確認）。
 
