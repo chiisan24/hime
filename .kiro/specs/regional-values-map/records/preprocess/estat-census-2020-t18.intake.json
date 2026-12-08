@@ -1,0 +1,29 @@
+{
+  "sourceId": "estat-census-2020-t18",
+  "file": "data/real/open-data/e-stat/census-2020/000032214691/converted/e18-flat.csv",
+  "reference": { "kind": "url", "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032214691&fileKind=0" },
+  "publisher": "総務省",
+  "publishedOn": "2022-07-22",
+  "retrievedAt": "2026-12-06T16:05:03.449Z",
+  "license": { "name": "政府統計の総合窓口（e-Stat）利用規約（政府標準利用規約（第2.0版）準拠、CC BY 4.0互換）", "url": "https://www.e-stat.go.jp/terms-of-use" },
+  "catalog": { "name": "政府統計の総合窓口（e-Stat）", "datasetId": "000032214691" },
+  "expectedOriginal": { "sha256": "d31f37e8924ec3aafa5ca4080e4228c5a2a9ebc6d74ce5833577f8784fcbf2ad", "byteLength": 2582079 },
+  "conversion": {
+    "originalFile": "data/real/open-data/e-stat/census-2020/000032214691/e18.xlsx",
+    "procedureId": "table-flatten-v1",
+    "procedureFile": "data/real/open-data/e-stat/census-2020/000032214691/converted/e18-flat.preprocess.json",
+    "convertedBy": "kiro-agent",
+    "convertedAt": "2026-12-06T17:11:31Z",
+    "correspondence": "ROWS_PRESERVED",
+    "originalRowCount": 21616
+  },
+  "dataset": {
+    "title": "令和２年国勢調査 従業地・通学地による人口・就業状態等集計 第１８表 利用交通手段，常住地又は従業地・通学地別通勤者・通学者数（15歳以上）－全国，都道府県，市区町村",
+    "publisher": "総務省",
+    "sourceUrl": "https://www.e-stat.go.jp/stat-search/files?page=1&layout=datalist&toukei=00200521&tstat=000001136464&cycle=0&tclass1=000001136469&tclass2val=0&stat_infid=000032214691",
+    "surveyDate": "2020-10-01",
+    "updatedOn": null,
+    "coverageArea": "全国（都道府県・市区町村）",
+    "themeIds": ["TRANSPORT"]
+  }
+}

@@ -87,3 +87,5 @@ jsdom では配置を計算しないため、ローカルのヘッドレスの C
 5. 政策比較へのリンクの記録。`values-v2-policy-link-contract.md` は PR #22 の形（`/comparison?theme=`）のまま。PR #24 で行き先は `/comparison/<テーマID>` になった（`ehime-vote-navigator/records/election-demo-p0.md`）。合意の記録（A10、承認者名と日付）を更新する。`ValuesDiagnosisV2.test.tsx` のテスト用のリンクも古い形のまま（本番のコードを使わないので、結果には影響しない）。
 6. `nishi14` はローカルだけにある。Push と PR の作成は、西原さんの指示のあとに行う。
 7. 全体のテストで、`apps/api/src/regional-values/issues/exportIssues.property.test.ts` の Property 61（seed 610061）が、まれに失敗することがある。単独で実行すると成功する。今回の変更とは関係しない。
+
+**追記（2026-12-06）**: 1の3テーマ（地域交通、地域経済・雇用、医療・福祉）について、既存の記録から地域課題の根拠を整理した（`issue-basis-transport-economy-healthcare.md`）。課題候補の素案で、承認済みの課題ではない。7〜12問との対応は、同じ文書の4にある。

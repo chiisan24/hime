@@ -1,0 +1,29 @@
+{
+  "sourceId": "estat-medical-dynamic-2025-n1",
+  "file": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/converted/n0001-flat.csv",
+  "reference": { "kind": "url", "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040501271&fileKind=1" },
+  "publisher": "厚生労働省",
+  "publishedOn": "2026-09-29",
+  "retrievedAt": "2026-12-06T16:05:00.213Z",
+  "license": { "name": "政府統計の総合窓口（e-Stat）利用規約（政府標準利用規約（第2.0版）準拠、CC BY 4.0互換）", "url": "https://www.e-stat.go.jp/terms-of-use" },
+  "catalog": { "name": "政府統計の総合窓口（e-Stat）", "datasetId": "000040501271" },
+  "expectedOriginal": { "sha256": "4cabedfef54e720c4737c2456e39f82206b212656649f7bc61cf160a55ed62d2", "byteLength": 127981 },
+  "conversion": {
+    "originalFile": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/n0001.csv",
+    "procedureId": "table-flatten-v1",
+    "procedureFile": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/converted/n0001-flat.preprocess.json",
+    "convertedBy": "kiro-agent",
+    "convertedAt": "2026-12-06T17:11:27Z",
+    "correspondence": "ROWS_PRESERVED",
+    "originalRowCount": 2270
+  },
+  "dataset": {
+    "title": "令和７年医療施設（動態）調査 二次医療圏・市区町村編 第１表 病院数；病床数，病院－病床の種類・二次医療圏・市区町村別",
+    "publisher": "厚生労働省",
+    "sourceUrl": "https://www.e-stat.go.jp/stat-search/files?page=1&layout=datalist&toukei=00450021&tstat=000001030908&cycle=7&tclass1=000001247656&tclass2=000001247659&tclass3val=0&stat_infid=000040501271",
+    "surveyDate": "2025-10-01",
+    "updatedOn": null,
+    "coverageArea": "全国（都道府県・二次医療圏・市区町村）",
+    "themeIds": ["HEALTHCARE_WELFARE"]
+  }
+}
