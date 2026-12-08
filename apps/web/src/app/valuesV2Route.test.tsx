@@ -205,7 +205,7 @@ describe("ホーム画面の地域価値観診断の入口（1枚）", () => {
     expectElectionShell();
   });
 
-  it("入口カードから診断を始め、6問に答えると、回答から計算した六角形の価値観レーダーを表示する", () => {
+  it("入口カードから診断を始め、12問に答えると、回答から計算した六角形の価値観レーダーを表示する", () => {
     renderWithRouter(<VisitorAppRoutes />, { initialEntries: ["/"] });
 
     fireEvent.click(screen.getByRole("link", { name: HOME_LINK }));
@@ -213,13 +213,19 @@ describe("ホーム画面の地域価値観診断の入口（1枚）", () => {
     expectElectionIndependentShell();
 
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
-    // Aを強く重視とBを強く重視を交互に選ぶ。公平性 +4 → +2、暮らしの安定 −4 → −2、将来への投資 +4 → +2、
-    // 個人の可能性 0、地域のつながり 0、公共基盤の充実 −4 → −2
-    for (let index = 0; index < 6; index += 1) {
-      expect(screen.getByText(/6問中/u)).toHaveTextContent(`6問中 ${index + 1}問目`);
-      choose(index % 2 === 0 ? "Aを強く重視" : "Bを強く重視");
+    // 12問の回答（質問の並びは、地域交通2問、教育・子育て2問、…、人口減少・地域活性化2問）。
+    // 公平性は4問とも公平性の側を強く選ぶので +2、暮らしの安定は4問とも比べた相手の側を強く選ぶので −2、
+    // 将来への投資は2問を強く選び2問を同程度で +1、公共基盤の充実は2問で比べた相手の側を強く選び2問を同程度で −1、
+    // 個人の可能性と地域のつながりは、選んだ方向が分かれて 0
+    const plan = [
+      "Aを強く重視", "Aを強く重視", "Bを強く重視", "同程度", "同程度", "Aを強く重視",
+      "Bを強く重視", "Bを強く重視", "同程度", "Aを強く重視", "Bを強く重視", "Bを強く重視",
+    ] as const;
+    plan.forEach((step, index) => {
+      expect(screen.getByText(/12問中/u)).toHaveTextContent(`12問中 ${index + 1}問目`);
+      choose(step);
       fireEvent.click(nextButton());
-    }
+    });
 
     expect(
       screen.getByRole("heading", { level: 1, name: "あなたの価値観マップ" }),
@@ -298,7 +304,7 @@ function policyLinkShape(): readonly (readonly [string | null, string])[] {
 describe("診断結果から政策比較へのリンク", () => {
   it.each(MODE_PATHS)("$mode モードの $path の結果画面に、6テーマの政策比較へのリンクを、定義順で1つずつ出す", ({ path, Routes }) => {
     renderWithRouter(<Routes />, { initialEntries: [path] });
-    answerAllQuestions(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
+    answerAllQuestions(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視", "Aをやや重視", "Bを強く重視", "同程度", "skip", "Aを強く重視", "Bをやや重視"]);
 
     const links = screen.getAllByRole("link", { name: /^この分野の政策を見る/u });
     expect(links).toHaveLength(6);
@@ -319,7 +325,7 @@ describe("診断結果から政策比較へのリンク", () => {
   it.each(MODES)("$mode モード: 正式な入口の /values と互換ルートの /values/v2 で、リンクの行き先・順番・名前は同じ", ({ Routes }) => {
     const shapes = [VALUES_PATH, COMPAT_PATH].map((path) => {
       const view = renderWithRouter(<Routes />, { initialEntries: [path] });
-      answerAllQuestions(Array.from({ length: 6 }, () => "同程度"));
+      answerAllQuestions(Array.from({ length: 12 }, () => "同程度"));
       const shape = policyLinkShape();
       view.unmount();
       return shape;
@@ -330,7 +336,7 @@ describe("診断結果から政策比較へのリンク", () => {
 
   it.each(MODE_PATHS)("$mode モードの $path: リンクを押すと、政策比較の画面（/comparison/<ThemeId>）へ移る", ({ path, Routes }) => {
     renderWithRouter(<Routes />, { initialEntries: [path] });
-    answerAllQuestions(Array.from({ length: 6 }, () => "同程度"));
+    answerAllQuestions(Array.from({ length: 12 }, () => "同程度"));
 
     fireEvent.click(screen.getByRole("link", { name: "この分野の政策を見る（防災）" }));
     expect(screen.getByRole("heading", { level: 1, name: "政策比較" })).toBeInTheDocument();

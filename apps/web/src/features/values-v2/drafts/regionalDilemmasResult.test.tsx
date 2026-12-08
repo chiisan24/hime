@@ -446,7 +446,7 @@ describe("12問（6テーマ×2問）の結果画面: レーダー、分析文�
     );
     // 同じ質問のもう一方の軸（公平性）も、比べた相手をやや選んだ1問のほかは「同程度」
     expect(shown.kinds.FAIRNESS).toBe("MOSTLY_BALANCED");
-    expect(shown.details.FAIRNESS).toMatch(/^人口減少・地域活性化では、地域の施設や設備の充実をやや優先しました。/u);
+    expect(shown.details.FAIRNESS).toMatch(/^人口減少・地域活性化では、公平な利用機会よりも地域の施設や設備の充実をやや優先しました。/u);
     // それ以外の4軸は、「同程度」だけ
     for (const axisId of ["STABILITY", "FUTURE", "OPPORTUNITY", "COMMUNITY"]) {
       expect(shown.kinds[axisId], axisId).toBe("BALANCED");
@@ -496,7 +496,7 @@ describe("12問（6テーマ×2問）の結果画面: レーダー、分析文�
 });
 
 describe("12問の回答の振り返りと答え直し", () => {
-  it("振り返りには12問のカードを質問の順に出し、テーマと回答を示す。カードから答え直すと、そのカードだけが変わる", () => {
+  it("振り返りには12問の欄を質問の順に出し（6つのテーマのカードに2問ずつ）、テーマと回答を示す。欄から答え直すと、その質問だけが変わる", () => {
     const plan: Step[] = [...MIXED];
     plan[4] = "skip";
     start();
@@ -507,7 +507,11 @@ describe("12問の回答の振り返りと答え直し", () => {
     cards.forEach((element, index) => {
       const question = questionAt(index);
       const step = plan[index] ?? "";
-      expect(within(element).getByRole("heading", { level: 3 })).toHaveTextContent(question.themeLabel);
+      // 質問の欄は、そのテーマのカード（テーマ名の見出しがある）の中にある。1つのテーマのカードに2問ずつ入る
+      const themeCard = element.closest<HTMLElement>("[data-theme-id]");
+      expect(themeCard, question.questionId).not.toBeNull();
+      expect(within(themeCard as HTMLElement).getByRole("heading", { level: 3 })).toHaveTextContent(question.themeLabel);
+      expect(themeCard?.querySelectorAll("[data-question-id]"), question.questionId).toHaveLength(2);
       expect(element.dataset.answer, question.questionId).toBe(step === "skip" ? "SKIPPED" : CODE_OF_LABEL[step]);
       expect(element, question.questionId).toHaveTextContent(step === "skip" ? "スキップしました（回答なし）。" : `「${step}」を選びました。`);
     });

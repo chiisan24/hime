@@ -382,7 +382,7 @@ describe.each([
 ] as const)("$mode モード: 価値観診断の結果から、そのテーマの政策比較へ", ({ Routes }) => {
   const answerAll = () => {
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 12; step += 1) {
       fireEvent.click(screen.getByRole("radio", { name: /^同程度：/u }));
       fireEvent.click(screen.getByRole("button", { name: /次の質問へ|結果を見る/u }));
     }

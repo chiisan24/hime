@@ -53,7 +53,7 @@ function choose(labelStart: string) {
 }
 
 function start() {
-  render(<ValuesDiagnosisV2 />);
+  render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
   fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
 }
 
@@ -79,7 +79,7 @@ function mapItem(questionId: string): HTMLElement {
 
 describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   it("開始画面に問数とデモ用の架空データの表示を出す", () => {
-    render(<ValuesDiagnosisV2 />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
     expect(heading()).toHaveTextContent("地域価値観診断");
     expect(screen.getByText("6問・約2分")).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("デモ用の架空データです");
@@ -87,7 +87,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
 
   // 以前の「この診断でわかること」には、結果画面の主な図である価値観レーダーが入っていなかった
   it("開始画面の「この診断でわかること」に、価値観レーダーと地域課題マップの両方を出し、順位や点数ではないと示す", () => {
-    render(<ValuesDiagnosisV2 />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
     const learn = screen.getByRole("region", { name: "この診断でわかること" });
     const items = within(learn).getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual([
@@ -101,7 +101,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   });
 
   it("開始画面に、質問と6つの考え方が暫定で、中立性の点検前であることを出す", () => {
-    render(<ValuesDiagnosisV2 />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
     const notice = document.querySelector<HTMLElement>("[data-provisional-axes='true']");
     expect(notice).not.toBeNull();
     expect(notice).toHaveTextContent("中立性の点検前");
@@ -151,7 +151,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   });
 
   it("0でない軸があるときと、分析できた軸がないときは、傾き0の注記を出さない", () => {
-    const { unmount } = render(<ValuesDiagnosisV2 />);
+    const { unmount } = render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     answerAll(["Aを強く重視", "skip", "同程度", "Bをやや重視", "Aをやや重視", "Bを強く重視"]);
     expect(screen.getByRole("region", { name: "価値観レーダー" })).toBeInTheDocument();
@@ -448,7 +448,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
   it("分析の関数が値を作らない（PENDING）あいだのレーダーは、回答によって変わらないサンプル表示になる", () => {
     const pendingAnalyzer: UiAxisAnalyzer = () => ({ status: "PENDING" });
     const radarShapeAfter = (plan: readonly string[]) => {
-      const { unmount } = render(<ValuesDiagnosisV2 analyzeAxes={pendingAnalyzer} />);
+      const { unmount } = render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} analyzeAxes={pendingAnalyzer} />);
       fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
       answerAll(plan);
       const radar = screen.getByRole("region", { name: "価値観レーダー" });
@@ -497,7 +497,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
 
   it("既定の分析では、回答に応じて六角形の形が変わり、答え直すと、その質問の2つの軸だけが更新される", () => {
     const shapeAfter = (plan: readonly string[]) => {
-      const { unmount } = render(<ValuesDiagnosisV2 />);
+      const { unmount } = render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
       fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
       answerAll(plan);
       const snapshot = radarSnapshot();
@@ -514,7 +514,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
     expect(alternating.shapes).not.toEqual(allA.shapes);
     expect(alternating.texts.FAIRNESS).toContain("この考え方の側を選ぶことが多かった");
 
-    render(<ValuesDiagnosisV2 />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     answerAll(Array.from({ length: 6 }, () => "Aを強く重視"));
     const before = radarSnapshot();
@@ -660,7 +660,7 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
       };
     };
 
-    render(<ValuesDiagnosisV2 analyzeAxes={testAnalyzer} />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} analyzeAxes={testAnalyzer} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
     answerAll(["Aを強く重視", "skip", "Aを強く重視", "Aを強く重視", "Aを強く重視", "Aを強く重視"]);
 
@@ -758,7 +758,7 @@ describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
   );
 
   function startWithLinks() {
-    render(<ValuesDiagnosisV2 renderPolicyLink={renderPolicyLink} />);
+    render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} renderPolicyLink={renderPolicyLink} />);
     fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
   }
 
@@ -789,10 +789,12 @@ describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
     expect(links.map((link) => link.getAttribute("data-policy-link"))).toEqual(THEME_LINKS.map(([themeId]) => themeId));
     THEME_LINKS.forEach(([themeId, label], index) => {
       expect(links[index]).toHaveAccessibleName(`この分野の政策を見る（${label}）`);
-      // リンクは、そのテーマの回答の振り返りの項目の中にある
+      // リンクは、そのテーマの回答の振り返りのカード（テーマごとに1枚）の中にあり、そのテーマの質問も同じカードにある
       const question = DEMO_DILEMMAS.find((candidate) => candidate.themeId === themeId);
       expect(question, themeId).toBeDefined();
-      expect(links[index]?.closest("li")).toBe(mapItem(question?.questionId ?? ""));
+      const card = links[index]?.closest("[data-theme-id]");
+      expect(card, themeId).toHaveAttribute("data-theme-id", themeId);
+      expect(card?.contains(mapItem(question?.questionId ?? "")), themeId).toBe(true);
     });
     expect(DEMO_DILEMMAS.map((question) => question.themeId)).toEqual(THEME_LINKS.map(([themeId]) => themeId));
     expect(document.querySelector("[data-policy-links-note]")).toHaveTextContent("政策比較のデータは架空です");
@@ -810,15 +812,21 @@ describe("ValuesDiagnosisV2（政策比較へのリンク）", () => {
         throw new Error("demo data is incomplete");
       }
       expect(mapItem(question.questionId)).toHaveAttribute("data-answer", "SKIPPED");
-      expect(
-        within(mapItem(question.questionId)).getByRole("link", { name: POLICY_LINK_NAME }),
-      ).toHaveAttribute("href", `/comparison?theme=${question.themeId}`);
+      // リンクは、質問の行ではなく、そのテーマのカードの中にある（スキップした質問のテーマにも出る）
+      const card = mapItem(question.questionId).closest<HTMLElement>("[data-theme-id]");
+      if (card === null) {
+        throw new Error("theme card is missing");
+      }
+      expect(within(card).getByRole("link", { name: POLICY_LINK_NAME })).toHaveAttribute(
+        "href",
+        `/comparison?theme=${question.themeId}`,
+      );
     }
   });
 
   it("回答によって、リンクの順番も、見た目も、文言も変えない（特定の分野を強調しない）", () => {
     const linkShapeAfter = (plan: readonly string[]) => {
-      const { unmount } = render(<ValuesDiagnosisV2 renderPolicyLink={renderPolicyLink} />);
+      const { unmount } = render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} renderPolicyLink={renderPolicyLink} />);
       fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
       answerAll(plan);
       const shape = policyLinks().map((link) => ({

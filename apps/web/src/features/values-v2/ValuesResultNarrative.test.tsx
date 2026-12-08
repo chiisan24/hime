@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import "../../../../../tests/harness/react-renderer.js";
 import { DEMO_DILEMMAS, UI_VALUE_AXES } from "./demoDilemmas.js";
+import { DEMO_QUESTION_SET } from "./questionSets.js";
 import { ValuesDiagnosisV2 } from "./ValuesDiagnosisV2.js";
 
 /*
@@ -40,7 +41,7 @@ function choose(labelStart: string) {
 }
 
 function start() {
-  render(<ValuesDiagnosisV2 />);
+  render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
   fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
 }
 
@@ -100,7 +101,8 @@ describe("結果画面の「6つの考え方」のカード", () => {
   it("5段階の回答の例: 実際の回答に応じた、日常の言葉の文が出る", () => {
     start();
     answerAll(MIXED);
-    expect(detailOf("FAIRNESS")).toBe("地域交通や医療・福祉では、公平な利用機会を優先しました。");
+    // 強さの違う回答（強く・やや）は、同じ強さにまとめず、書き分ける
+    expect(detailOf("FAIRNESS")).toBe("地域交通では、公平な利用機会を強く、医療・福祉ではやや優先しました。");
     // 暮らしの安定は、教育・子育てをスキップしたので、地域交通の1問だけが根拠（回答不足）
     expect(card("STABILITY")).toHaveAttribute("data-axis-kind", "STRONG_OTHER");
     expect(detailOf("STABILITY")).toBe(
@@ -135,10 +137,10 @@ describe("結果画面の「6つの考え方」のカード", () => {
     answerAll(Array.from({ length: 6 }, () => "Aを強く重視"));
     for (const axis of UI_VALUE_AXES) {
       expect(card(axis.axisId)).toHaveAttribute("data-axis-kind", "OFFSET");
-      expect(detailOf(axis.axisId)).toMatch(/では.+を、.+では.+を、どちらも強く優先しました。質問によって選んだ方向が分かれています。$/u);
+      expect(detailOf(axis.axisId)).toMatch(/では、.+を強く優先しました。一方、.+では、.+を強く優先しました。質問によって選んだ方向が分かれています。$/u);
     }
     expect(detailOf("FAIRNESS")).toBe(
-      "地域交通では公平な利用機会を、医療・福祉では地域の施設や設備の充実を、どちらも強く優先しました。質問によって選んだ方向が分かれています。",
+      "地域交通では、公平な利用機会を強く優先しました。一方、医療・福祉では、地域の施設や設備の充実を強く優先しました。質問によって選んだ方向が分かれています。",
     );
     expect(strongOf("FAIRNESS")).toEqual(["公平な利用機会", "地域の施設や設備の充実"]);
     expect(detailOf("FAIRNESS")).not.toMatch(/同程度|中立|打ち消し/u);
@@ -198,13 +200,13 @@ describe("結果画面の「6つの考え方」のカード", () => {
     // 暮らしの安定は、地域交通で比べた相手（公平性）を選び（−2）、教育・子育ては同程度（0）
     expect(card("STABILITY")).toHaveAttribute("data-axis-kind", "LEAN_OTHER");
     expect(detailOf("STABILITY")).toBe(
-      "地域交通では、公平な利用機会を強く優先しました。教育・子育てでは、どちらの選択肢も同程度と回答しました。",
+      "地域交通では、暮らしの安定よりも公平な利用機会を強く優先しました。教育・子育てでは、どちらの選択肢も同程度と回答しました。",
     );
   });
 
   it("同じ回答からは、同じ文を出す", () => {
     const read = () => {
-      const { unmount } = render(<ValuesDiagnosisV2 />);
+      const { unmount } = render(<ValuesDiagnosisV2 questionSet={DEMO_QUESTION_SET} />);
       fireEvent.click(screen.getByRole("button", { name: /診断をはじめる/u }));
       answerAll(MIXED);
       const text = Array.from(document.querySelectorAll("[data-axis-card]")).map((element) => element.textContent);
