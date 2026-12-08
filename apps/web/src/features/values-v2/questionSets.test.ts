@@ -252,6 +252,11 @@ describe("未承認の質問（DRAFT）は公開のビルドに入らない", ()
     expect(reachable.filter((file) => /\.test\.tsx?$/u.test(file))).toEqual([]);
   });
 
+  it("実データの根拠を読む部品と、それを出す部品（ローカル専用のプレビューだけが使う）には届かない", () => {
+    expect(reachable).not.toContain("src/features/values-v2/regionalEvidence.ts");
+    expect(reachable).not.toContain("src/features/values-v2/components/RegionalEvidence.tsx");
+  });
+
   it("届くファイルのどれにも、地域の傾向調査の試作の画面の文（お願い、同意のボタン、年代の区分）が書かれていない", () => {
     const texts = ["地域の傾向調査への協力のお願い", "同意して回答する", "18〜29歳", "地域の傾向調査の集計"];
     for (const file of reachable) {
