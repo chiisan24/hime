@@ -426,6 +426,26 @@ describe("intakeCsv: a conversion by a person (Req 7.24)", () => {
     expect(lines).toEqual({ ok: false, error: { code: "ROW_COUNT_MISMATCH", originalRowCount: 5, convertedRowCount: 3 } });
   });
 
+  it("records all the rows of the original, its data rows and the rows left out by reason, when the preprocessing gives them", async () => {
+    // The CSV has the header and 3 data rows; the original had 9 rows: the 3 data rows, 2 of title, 2 of header, a note and a blank row.
+    const rowBreakdown = { originalTotalRowCount: 9, originalDataRowCount: 3, excludedRowCounts: { TITLE: 2, HEADER: 2, NOTE: 1, BLANK: 1 } };
+    const current = await newWorld();
+    const result = await intakeCsv(current.store, intakeRequest({ conversion: conversionOf({ procedureId: "table-flatten-v2", rowBreakdown }) }), CLOCK);
+    expect(result.ok && result.value.source.conversion?.rowBreakdown).toEqual(rowBreakdown);
+  });
+
+  it.each([
+    ["rows that do not add up to all the rows", { originalTotalRowCount: 10 }, { code: "CONVERSION_INVALID", fields: ["rowBreakdown"] }],
+    ["data rows that are not the rows of the CSV", { originalTotalRowCount: 10, originalDataRowCount: 4 }, { code: "ROW_COUNT_MISMATCH", originalRowCount: 5, convertedRowCount: 4 }],
+    ["a reason that is not a code", { excludedRowCounts: { title: 6 } }, { code: "CONVERSION_INVALID", fields: ["rowBreakdown"] }],
+    ["a count that is not a whole number", { originalDataRowCount: 2.5, excludedRowCounts: { TITLE: 6.5 } }, { code: "CONVERSION_INVALID", fields: ["rowBreakdown"] }],
+  ])("refuses a breakdown of the rows with %s, and writes nothing", async (_name, over, error) => {
+    const rowBreakdown = { originalTotalRowCount: 9, originalDataRowCount: 3, excludedRowCounts: { TITLE: 2, HEADER: 2, NOTE: 1, BLANK: 1 }, ...over };
+    const current = await newWorld();
+    expect(await intakeCsv(current.store, intakeRequest({ conversion: conversionOf({ rowBreakdown }) }), CLOCK)).toEqual({ ok: false, error });
+    expect(await current.files()).toEqual([]);
+  });
+
   it.each([3, 5, 0])("refuses a conversion that does not keep the rows (the original has %i rows) and writes nothing", async (originalRowCount) => {
     const current = await newWorld();
     const result = await intakeCsv(current.store, intakeRequest({ conversion: conversionOf({ originalRowCount }) }), CLOCK);

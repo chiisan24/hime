@@ -13,6 +13,7 @@ import {
   createClock,
   createFakeClient,
   passingCandidate,
+  passingQuestionDraft,
   passingSummary,
   realFact,
   realSource,
@@ -20,7 +21,7 @@ import {
 import type { FakeClient } from "../../../../tests/harness/regional-values/draftSupport.js";
 import { runRegionalValuesCli } from "./cli.js";
 import type { DraftInference } from "./draft/runDraft.js";
-import { ISSUE_CONFIRMATION_QUESTIONS } from "./draftCli.js";
+import { ISSUE_CONFIRMATION_QUESTIONS, defaultInferenceOf } from "./draftCli.js";
 
 let workspace: BuildWorkspace | undefined;
 
@@ -175,7 +176,7 @@ describe("draft run", () => {
     expect(ended).toMatchObject({ exitCode: 1, lines: ["code=DRAFT_FAILED reason=CHECK_FAILED", "violation=DR_JSON:output"] });
   });
 
-  it("asks the model with the thinking that the seam gives, and with no setting without it; no argument of the command sets it", async () => {
+  it("asks the model with the thinking that the seam gives, and Haiku 5.5 with no setting without it; no argument of the command sets it", async () => {
     const base = await prepare();
     const byDefault = createFakeClient([JSON.stringify(passingCandidate())]);
     const off = createFakeClient([JSON.stringify(passingCandidate())]);
@@ -191,6 +192,43 @@ describe("draft run", () => {
     expect(await readdir(join(base.root, "packages", "fixtures", "src", "regional-values", "drafts", "ISSUE_CANDIDATE"))).toHaveLength(2);
     // `--thinking` is not an argument of `draft run`: the command takes only what its usage lists.
     expect((await run([...RUN_ARGS, "--thinking", "disabled"], base)).lines).toEqual(["code=ARGUMENT_INVALID"]);
+  });
+
+  it("asks the model of the second opinion (Opus 5.5, which cannot turn its thinking off) to think at the lowest effort without a setting", async () => {
+    const base = await prepare();
+    const draft = passingQuestionDraft("TRADEOFF") as { text: string; explanation: string; unsureLabel: string; declineLabel: string };
+    await put(base, "review.json", {
+      dataKind: "FIXTURE",
+      facts: [],
+      evidence: [],
+      sources: [],
+      draftModelId: TEST_MODELS.generation,
+      question: {
+        ...draft,
+        questionId: "q-1",
+        dataKind: "FIXTURE",
+        author: "AI_DRAFT",
+        createdOn: "2026-11-13",
+        version: 1,
+        kind: "TRADEOFF",
+        themeId: "TRANSPORT",
+        opinionLabels: ["方向Aを強く優先", "方向Aをやや優先", "どちらも同じくらい大切", "方向Bをやや優先", "方向Bを強く優先"],
+        premise: "限られた予算や人手の中で、どちらかを先に進める場面を考えてください",
+        directionA: { text: "地域交通の情報を届ける取り組み", category: "CHANGE" },
+        directionB: { text: "地域交通の場所を整える取り組み", category: "CONTINUE" },
+        weight: 1,
+        swapDirections: false,
+        approval: null,
+      },
+    });
+    const fake = createFakeClient([JSON.stringify({ verdict: "NO_BIAS_FOUND", findings: [] })]);
+
+    const result = await run(["draft", "run", "--task", "NEUTRALITY_REVIEW", "--input", "review.json", "--draft-settings", "settings.json"], base, { fake });
+
+    expect(result.exitCode, result.lines.join(" | ")).toBe(0);
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]?.modelId).toBe(TEST_MODELS.verification);
+    expect(fake.calls[0]?.thinking).toEqual({ mode: "ADAPTIVE", effort: "low" });
   });
 
   it("exits with 1 and a code for a wrong argument, a file that cannot be read and settings that cannot be used", async () => {
@@ -505,5 +543,13 @@ describe("the output of the commands", () => {
     for (const secret of ["架空市", "バス路線", "確かめたい", "<<<DATA>>>", "利用者の数"]) {
       expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe("defaultInferenceOf", () => {
+  it("asks Opus 5.5 to think at the lowest effort, and Haiku 5.5 and a model that may not be called as the service does by default", () => {
+    expect(defaultInferenceOf("jp.anthropic.claude-opus-5-5")).toEqual({ thinking: { mode: "ADAPTIVE", effort: "low" } });
+    expect(defaultInferenceOf("jp.anthropic.claude-haiku-5-5")).toBeUndefined();
+    expect(defaultInferenceOf("jp.anthropic.claude-sonnet-9")).toBeUndefined();
   });
 });

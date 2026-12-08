@@ -93,7 +93,7 @@
 | `packages/domain/src/regional-values/` | `map/`（`generateValuesMap`、丸め関数）、`bank/`（質問バンクの検査、文字数・文・数値の判定）、`content/`（課題カードと事実項目の検査、引用の照合、根拠の検査）、`gate/`（`resolveDataMode`、指摘の型）、`bundle/`（`assembleBundleBody`）、`index.ts` | 純関数。`node:*`をimportしない（ブラウザ向けの入口の検討に必要。【要確認11】） |
 | `packages/fixtures/src/regional-values/` | 架空の質問バンク、診断セット、課題カード、結果解説、架空資料の本文（JSON） | `dataKind: FIXTURE`。実在名を含めない（Req 7.9）。型付きの`index.ts`は足さず、ビルドがパスで読む |
 | `apps/api/src/regional-values/` | `main.ts`、`build/`（`runBuild`、読込み、レポート、書出し）、`intake/`（出典の登録、集計、事実の検証）。`draft/`は後半 | Node.jsのI/O。架空データはパスで読み、`@ehime-vote-navigator/fixtures`をimportしない（`composition/realRun.test.ts`の方針に合わせる。`apps/api`のtsconfigのreferencesとpackage.jsonのdependenciesは変更せず、scriptsの1行だけ足す） |
-| `config/regional-values/` | `map.json`、`neutrality.json`、`build.json` | Git管理。既存の`config/themes.json`（3件）は変更しない |
+| `config/regional-values/` | `map.json`、`neutrality.json`、`build.json`、`draft.json` | Git管理。既存の`config/themes.json`（3件）は変更しない |
 | `data/real/regional-values/` | `REAL_AI`の質問バンク、課題カード、出典記録、`release.json` | Git管理外（`data/real/**`） |
 | `data/real/raw/regional-values/<sourceId>/<revision>/` | 原本 | Git管理外。生のバイト列は`data/real/raw`の配下に限る既存の規則 |
 | `dist/regional-values/{demo,public}/` | `bundle.json`、`build-report.json` | 生成物。`dist`は`.gitignore`済み |
@@ -503,7 +503,7 @@ factGroundingText(fact: FactItem): string
 | 1. 配置 | 担当者が原本を`data/real/raw/regional-values/<sourceId>/<revision>/<ファイル名>`に置く。ファイル名は単純名のみ（区切り文字、`..`、予約名を拒否）。上書きしない |
 | 2. `intake` | SHA-256（小文字16進）を計算する。最新revisionと同じなら`UNCHANGED`、異なれば`r{n+1}`。出典記録を作る。`usage`は`UNKNOWN`、`datasetNote`は`null`、`transmission`は`UNKNOWN`で始める。公開者、URL、ライセンスは引数で必須とし、推測しない |
 | 3. 人の確認 | 利用条件、個別注記、送信可否を、人が出典記録に追記する。ビルドは毎回strictに検証する |
-| 3b. 変換の記録（手順2で`intake`が追加） | 原本が取り込み形式でない場合（例: `shelters.xlsx`）、担当者が変換したファイルを配置したうえで、`intake`が`conversion`（原本のファイル名とSHA-256、変換後のSHA-256、変換手順の識別子と手順書のSHA-256、変換者ID、変換日時、原本と変換後の行数）を出典記録に追加する。行数が一致しなければ取り込まない。変換者の確認記録がなければ取り込まない（Req 7.24） |
+| 3b. 変換の記録（手順2で`intake`が追加） | 原本が取り込み形式でない場合（例: `shelters.xlsx`）、変換したファイルを配置したうえで、`intake`が`conversion`（原本のファイル名とSHA-256、変換後のSHA-256、変換手順の識別子と手順書のSHA-256、変換を実行した者のID、変換日時、原本と変換後の行数。機械の前処理では`rowBreakdown`（原本全体の行数、データ行の数、取らなかった行の理由ごとの数）も）を出典記録に追加する。変換は、機械の前処理（`real preprocess table`。手順書は前処理の仕様と前処理が書く記録）か、人の手作業の変換で行う。機械の前処理は、取り込みの前に`real original verify-file`（原本の照合）と`real preprocess verify`（作り直しの一致）を通す。行数が一致しなければ取り込まない。人の手作業の変換は、変換者の確認記録がなければ取り込まない（Req 7.24。2026-12-07 改訂） |
 | 3c. 重複の拒否（手順2の`intake`で判定。決定） | 同じSHA-256の資料を、別の出典IDで登録しない。同じ出典IDの別のrevisionは許す（内容が以前のrevisionに戻る場合も、次のrevisionとして登録する）。事実項目の`sha256`から出典IDを一意に引くため（`RealFact`は出典IDを持たず、契約も変えない）。既存の`apps/api/src/ingest/ingest.ts`と同じ規則である（下の「確認結果」） |
 | 4. 集計 | `aggregate`（純関数。分類A。16.16）が`method`に従ってCSVのテキストから値を決定的に計算し、取り込み側（13.11。分類B）が事実項目を`PROVISIONAL`で作る。AIを使わない。算出方法は`COUNT_ROWS`、`COUNT_ROWS_WHERE`、`SUM_COLUMN`（`aggregate`の担当）と`DERIVED`（`deriveFact`の担当。16.3）。数値の解釈、欠損、重複、単位、基準日の規則は、Req 7.27 |
 | 5. 検証 | `verify-fact`が再計算値と保存値と位置情報を表示する。人が`y`を答えたときだけ、`VERIFIED`と検証者ID・日時を書く。`DERIVED`の事実項目も同じ（元の事実項目の値と計算式を併せて表示する） |
@@ -538,7 +538,7 @@ AggregateRefusal = "NON_NUMERIC_VALUE" | "DUPLICATE_ROWS" | "MIXED_UNITS" | "SUR
 
 Req 7.5・7.18の位置情報は、既存の`Locator`（`pdf-page`、`html-paragraph`、`text-lines`）をそのまま再利用するため、xlsxのシートと行を直接は指せない。xlsxは、シート順・行順・タブ区切り・UTF-8・LFに展開した決定的なテキストの行番号を`text-lines`で指す。展開手順の識別子（例: `xlsx-tsv-v1`）を算出方法の説明に記す。専用の位置情報の種別を足す案（既存の`Locator`との和集合を新契約側に持つ）は、Req 7.7に照らして人の判断を待つ。【要確認3】xlsxの読取りは新しい依存の追加になり、候補の比較と承認依頼を実装前に別途行う。
 
-`shelters.xlsx`のように、公式が公開した形式がxlsxの場合は、新しい依存を足さず、人がCSVに変換して取り込む（承認済みの方針）。このとき、原本のSHA-256を`conversion.originalSha256`に、変換後のCSVのSHA-256を出典の`sha256`と`conversion.convertedSha256`に記録し、変換の手順（開く方法、保存の形式、文字コード、確認した行）を手順書に書いて、その識別子とSHA-256を記録する。変換は1行を1行に対応させる変換に限り、原本と変換後の行数を記録して、一致を検査する。原本の変更の検知は、原本のSHA-256と変換後のSHA-256の両方で行う。原本のファイルは、取り込み前の場所（`data/real/open-data/…`）に取得したままで残す。
+公式が公開した形式がxlsxの場合は、新しい依存を足さず（xlsxは`node:zlib`で読む）、機械の前処理でCSVに変換して取り込む（2026-12-07 利用者の方針で改訂。以前は人の変換だけとしていた）。手順書は、前処理の仕様（spec。入力、見出しの行、列、データの範囲）と、前処理が書く記録（規則、列名の元のセル、取った行と取らなかった行と理由、原本の数値の表示書式と小数の桁、照合の結果）とし、記録のSHA-256を`procedureDocSha256`に記録する。手順（`table-flatten-v1`、`table-flatten-v2`）は、識別子ごとに同じ原本から同じバイト列を作る。変換の仕様を変えるときは識別子を新しくする。`table-flatten-v2`は`v1`と同じCSVを作り、記録に、列ごとの表示書式と小数の桁（CSVの小数の桁が表示より少ないセルの数と例）、原本全体の行数、データ行の数、取らなかった行の理由ごとの数（`TITLE`、`HEADER`、`NOTE`、`BLANK`ほか）を加える。数値は同じ値になる最短の10進表記のまま変えず、欠損の記号は0にしない。人の手作業の変換も残し、その場合は変換の手順（開く方法、保存の形式、文字コード、確認した行）を手順書に書いて、その識別子とSHA-256を記録する。原本のSHA-256を`conversion.originalSha256`に、変換後のCSVのSHA-256を出典の`sha256`と`conversion.convertedSha256`に記録する。原本の変更の検知は、原本のSHA-256と変換後のSHA-256の両方で行う。原本のファイルは、取り込み前の場所（`data/real/open-data/…`）に取得したままで残す。2026-12-06 に`table-flatten-v1`で取り込んだ e-Stat の3件の`conversion`には`rowBreakdown`がない。同じCSVを`table-flatten-v2`で作り直した記録（`converted/*-flat.v2.preprocess.json`）に、行の内訳と表示書式がある（取り込みの記録は付け替えていない）。
 
 最初に取り込む形式はCSVとする（新しい依存が不要で、既存の`text-lines`で位置を指せる）。CSVは、文字コード（UTF-8、BOM付きのUTF-8、Shift_JIS）を判定して、決定的にUTF-8・LFのテキストへ展開し、展開手順の識別子（`csv-lines-v1`）を算出方法の説明に記す。判定できない文字コードは取り込まない。実行環境の標準機能（`TextDecoder`）だけを使い、新しい依存を足さない。Shift_JISの復号は、Node v24.18.0（ICU 78.3）で、`new TextDecoder("shift_jis", { fatal: true })`が使えることを確認した（バイト列`82 A0 82 A2 83 41`が、コードポイント`3042`、`3044`、`30A2`の「あいア」に復号された。途中で切れたバイト列では、`fatal`が`TypeError`を投げる）。実装時に、CSVの小さな架空のバイト列で、テストとして固定する。xlsxは、CSVで足りない場合に限り、依存の承認後に扱う。実データの取り込みは、データセットの棚卸し（形式、文字コード、利用条件、個別注記、送信可否、対応するテーマの確認。人の作業。13.14）の後に行い、棚卸しの結果でクイック版の3テーマを確定する。取り込む出典の記録には、公開データカタログのデータセットなら`catalog`（カタログ名とデータセットID。Req 7.5 j）を持たせる。
 
@@ -827,9 +827,11 @@ conversion?: {
   originalFileName: string; originalSha256: Sha256;            // 公式が公開した形式（例: shelters.xlsx）
   convertedSha256: Sha256;                                     // 取り込んだCSV。出典の sha256 と一致させる
   procedureId: string; procedureDocSha256: Sha256;             // 変換手順の識別子と手順書のSHA-256
-  convertedBy: Id; convertedAt: ISOInstant;                    // 人の確認記録を兼ねる（機械では再現できない）
-  correspondence: "ROWS_PRESERVED";                            // 1行が1行に対応する変換に限る
-  originalRowCount: number; convertedRowCount: number;         // 一致を検査する
+  convertedBy: Id; convertedAt: ISOInstant;                    // 変換を実行した者。人の手作業の変換では変換者の確認記録を兼ねる
+  correspondence: "ROWS_PRESERVED";                            // 原本のデータ行の1行が1行に対応する変換に限る
+  originalRowCount: number; convertedRowCount: number;         // 見出しを1行とした表の行数。一致を検査する
+  rowBreakdown?: { originalTotalRowCount: number; originalDataRowCount: number; excludedRowCounts: Record<Reason, number> };
+                                                               // 機械の前処理（table-flatten-v2）。合計と「データ行＋1＝変換後の行数」を検査する（2026-12-07）
 }
 
 // 課題カード（IssueCard）には、課題への参照の項目を足さない（公開バンドルの契約を変えない）。
@@ -1541,9 +1543,9 @@ AIの出力は、次の検査をすべて通ったものだけを保存する。
 | `neutrality.json` | `guidanceNames`（候補者、政党、市町村、事業者、職場、居住地の固有名の一覧） | 活かし方の問いの検査（Req 6.7 a）。前半の予告のとおり追加 |
 | `neutrality.json` | `choiceEncouragingWords`（初期案: 「すべき」「してください」「がおすすめ」「に投票」） | 活かし方の問いの検査（Req 6.7 c）。前半の予告のとおり追加 |
 | `neutrality.json` | `userClaimPatterns`（初期案: 「あなたは.+な人です」「.+派です」「.+主義です」） | 利用者に関する文の検査（Req 5.10） |
-| `draft.json`（新規） | `roles`（taskごとの`generation`または`verification`）、`sentenceMaxChars`（60）、`maxEvidenceUnits`、`evidenceMaxChars` | AI下書き工程 |
+| `draft.json`（新規） | `maxEvidenceUnits`、`evidenceMaxChars`、`sentenceMaxChars`（60）、`causalWords`、`hedgeEndings`、`comparisonWords`、`themes`（6件。質問バンクのテーマ定義と同じ） | AI下書き工程（`DraftRunSettingsSchema`。`draft run`、`issues export`、`build`の`--draft-settings`で渡す）。役割ごとのモデルは`draft.json`に置かず、環境変数`BEDROCK_GENERATION_MODEL_ID`、`BEDROCK_VERIFICATION_MODEL_ID`で決める（2026-12-07 整合修正。以前は`roles`を置く案だった） |
 | `build.json` | `requiredApprovers`（1） | 承認者数の検証 |
-| `neutrality.json` | `causalWords`（因果関係の断定を表す語）、`hedgeEndings`（仮説の語尾）、`comparisonWords`（比較の語） | `DR_CAUSAL_CLAIMS`、`DR_HEDGE_REQUIRED`、`DR_COMPARISON`。**内容は人の承認を経て定める**（Open Decisions (20)）。承認前は実ファイルを作らず、テストは試験専用の語を使う |
+| `draft.json` | `causalWords`（因果関係の断定を表す語）、`hedgeEndings`（仮説の語尾）、`comparisonWords`（比較の語） | `DR_CAUSAL_CLAIMS`、`DR_HEDGE_REQUIRED`、`DR_COMPARISON`。**内容は人の承認を経て定める**（Open Decisions (20)）。承認前は実ファイルを作らず、テストは試験専用の語を使う。置き場所は、実装（`DraftRunSettingsSchema`）に合わせて`draft.json`とした（2026-12-07 整合修正。`NeutralityConfigSchema`は余分なキーを拒否する） |
 
 一覧の語の内容は、実装時に人の承認を経て定める。
 
@@ -1555,8 +1557,8 @@ AIの出力は、次の検査をすべて通ったものだけを保存する。
 | --- | --- | --- |
 | 1. 案の作成 | 実装者が、語の案を`.kiro/specs/regional-values-map/records/word-lists-proposal.md`に書く。語ごとに、群（因果、仮説の語尾、比較）、採用の理由、検出される例文と検出されない例文を1件ずつ付ける。既存の`bannedWords`などの語と重なる語は、重なりを示す。AIは使わない | 案の文書 |
 | 2. 承認 | 利用者（承認者）が案を読み、語ごとに採用または不採用を決める。承認者名と承認日を、タスク13.1に記録する（14章の承認記録と同じ形） | 13.1の承認記録 |
-| 3. 反映 | 13.1が、承認された語だけを`config/regional-values/neutrality.json`に入れる。同時に、承認した3つの一覧の正準JSONのSHA-256を、`.kiro/specs/regional-values-map/records/word-lists-approval.json`（承認者名、承認日、SHA-256）に記録する | 承認の記録のファイル |
-| 4. 照合 | 13.1のテスト（`repoConfigFixtures.test.ts`）が、設定の3つの一覧のSHA-256と承認の記録のSHA-256を比べ、一致しなければ失敗する。承認なしに語を変えられない | テスト |
+| 3. 反映 | 13.1が、承認された語だけを`config/regional-values/draft.json`に入れる（3つの一覧以外の承認された値は、`neutrality.json`、`build.json`、`draft.json`の各キーに入れる）。同時に、承認した3つの一覧の正準JSONのSHA-256と、3つの設定ファイルそれぞれの正準JSONのSHA-256を、`.kiro/specs/regional-values-map/records/word-lists-approval.json`（承認者名、承認日、SHA-256）に記録する | 承認の記録のファイル |
+| 4. 照合 | 13.1のテスト（`tests/regional-values/repoConfigFixtures.test.ts`）が、設定の3つの一覧のSHA-256と各設定ファイルのSHA-256を承認の記録と比べ、一致しなければ失敗する。承認なしに語と値を変えられない。3つの設定ファイルと承認の記録は、すべてそろうか、どれもないかのどちらかでなければ失敗する。承認の前は、候補（`records/config-candidate/`。要件と設計が決める値と採用推奨の語）が読込み関数で読め、架空データのビルドと架空の課題の決定的検査に通ることを確かめる（候補は承認ではない） | テスト |
 | 5. 変更 | 語を変えるときは、段階1から繰り返す。`issues export`は、検査（`DR_*`）を現在の一覧で再び行う（Req 13.4）ので、一覧の変更で不合格になった承認済みの課題は、`CHECK_FAILED`の理由で無効になった課題に入る | `issues.json` |
 | 6. 試験 | 承認の前は、実ファイルを作らず、テストは試験専用の語（9.5の`--config-dir`）を使う。試験専用の語は、承認済みの語として扱わない | テスト |
 
@@ -1699,15 +1701,15 @@ D45の実行（3回の生成で、2件が検査に合格、1件が不合格）�
 | 現状 | 思考は既定、`maxTokens`は2,000 | S1は余裕が31トークンで、入力の事実項目が増えると途切れる恐れがある | 変えない |
 | A | `maxTokens`を上げる | 途切れを避ける。ただし、設計とREADMEが「2,000」を上限として書いており、Opusの最悪費用（出力22ドル/100万トークン）が上がる | **実装しない。利用者の確認が要る** |
 | B | Haikuで思考を無効にする（`DISABLED`） | 出力トークン、時間が減る見込み（思考の推定は出力の5〜6割）。1回あたりの費用の差は小さい（0.0004〜0.0006ドル程度）。質への影響は未確認。Opusは取れない | 機能を足した。**既定は変えない** |
-| C | 適応的思考のまま努力を下げる（`low`） | 思考を減らす。HaikuでもOpusでも使える。効果は未確認 | 機能を足した。**既定は変えない** |
+| C | 適応的思考のまま努力を下げる（`low`） | 思考を減らす。HaikuでもOpusでも使える。効果は未確認 | 機能を足した。**2026-12-08（利用者の方針）: 思考を止められないモデル（Opus 5.5）だけ、`draft run` の既定を `low` にした（`draftCli.ts` の `defaultInferenceOf`）。Haiku の既定は変えない** |
 | D | 構造化出力（`outputConfig.textFormat`） | JSONの形の失敗を減らす。思考の量には効かない。設計の変更が大きい | 見送り |
 | E | 1回の出力の項目を減らす | 出力が短くなる。候補の中身が薄くなる | 見送り |
 
-実装は、(a)`ConverseRequest.thinking`（`DISABLED`はHaiku 5.5だけ。それ以外のモデルには、送らずに`INPUT_INVALID`で拒否する。`ADAPTIVE`の努力は`low`、`medium`、`high`。`xhigh`と`max`は費用を上げるだけなので持たない）。設定がなければ、要求の本体はこれまでと同じで、上限`maxTokens`は2,000のまま。応答の思考のブロックは読まず、文字列を返さない。(b)`DraftDeps.inference.thinking`。設定したときだけ入力のハッシュ（下書きの鍵）に含める（設定がなければ、鍵はこれまでと同じ）。`draft run`に引数はなく、確認コマンドだけが渡す。(c)出力が`max_tokens`で止まって検査に落ちたときは、`CHECK_FAILED`に`truncated=true`を付ける（途切れた出力と、書き方の間違いを分ける）。(d)呼出しの記録に、出力の上限までの余裕（`outputHeadroom`）を足し、確認コマンドが呼出しごとの`headroom=`と、`summary tokens`（合計、最大、最小の余裕、思考の設定）を出す。(e)確認コマンドに`--thinking disabled|low|medium|high`を足した。計画に`plan inference thinking=...`が入る（計画の版は2）ので、設定が違えば別の計画で、別の承認が要る。最悪の費用は、`maxTokens`が同じなので変わらない。Opusに`disabled`は、計画の段階で拒否する。
+実装は、(a)`ConverseRequest.thinking`（`DISABLED`はHaiku 5.5だけ。それ以外のモデルには、送らずに`INPUT_INVALID`で拒否する。`ADAPTIVE`の努力は`low`、`medium`、`high`。`xhigh`と`max`は費用を上げるだけなので持たない）。設定がなければ、要求の本体はこれまでと同じで、上限`maxTokens`は2,000のまま。応答の思考のブロックは読まず、文字列を返さない。(b)`DraftDeps.inference.thinking`。設定したときだけ入力のハッシュ（下書きの鍵）に含める（設定がなければ、鍵はこれまでと同じ）。`draft run`に引数はなく、確認コマンドだけが渡す（2026-12-08: 渡されないとき、`draft run`は思考を止められないモデルを`effort: low`で呼び、確認コマンドの計画にも同じ設定が出る。`maxTokens`は2,000のまま）。(c)出力が`max_tokens`で止まって検査に落ちたときは、`CHECK_FAILED`に`truncated=true`を付ける（途切れた出力と、書き方の間違いを分ける）。(d)呼出しの記録に、出力の上限までの余裕（`outputHeadroom`）を足し、確認コマンドが呼出しごとの`headroom=`と、`summary tokens`（合計、最大、最小の余裕、思考の設定）を出す。(e)確認コマンドに`--thinking disabled|low|medium|high`を足した。計画に`plan inference thinking=...`が入る（計画の版は2）ので、設定が違えば別の計画で、別の承認が要る。最悪の費用は、`maxTokens`が同じなので変わらない。Opusに`disabled`は、計画の段階で拒否する。
 
 **推奨（利用者の承認が要る）。** 同じ3つの架空の事実で、`--thinking disabled`、続けて`--thinking low`の実行を、それぞれ承認を得て行い（1変種あたり3回で約0.0015ドル）、見える応答の質（検査の合否、人が読んだときの質）、`headroom`、所要時間を比べる。途切れが続く場合に限り、`maxTokens`の引上げ（案A）を検討する。既定の思考の設定は、この比較のあとに決める。
 
-**実データへの移行。** 最初の1件の手順は`records/real-data-first-dataset-procedure.md`に整理した。13.14の棚卸しから、DIS-01（県の指定緊急避難場所一覧。原本が手元にある）を最初の1件に推奨し、取込み、事実項目の作成、検証、人の決定、AI下書きの入力の関門までを、既存の`real`コマンド群、`verify-fact`、`draft run`で通す順序にした。同じ順序を、架空のデータ、ファイル、モデルで稽古するテスト（`tests/regional-values/realDataProcedure.test.ts`）を足した。人の決定を記録するコマンド、`draft run`の入力JSONを作るコマンド、実データでの承認制の計画の表示はなく、`draft run`は原本の現在のSHA-256を確かめない。これらは、決定を待つ項目として、手順書に書いた。
+**実データへの移行。** 最初の1件の手順は`records/real-data-first-dataset-procedure.md`に整理した。13.14の棚卸しから、DIS-01（県の指定緊急避難場所一覧。原本が手元にある）を最初の1件に推奨し、取込み、事実項目の作成、検証、人の決定、AI下書きの入力の関門までを、既存の`real`コマンド群、`verify-fact`、`draft run`で通す順序にした。同じ順序を、架空のデータ、ファイル、モデルで稽古するテスト（`tests/regional-values/realDataProcedure.test.ts`）を足した。人の決定を記録するコマンド、`draft run`の入力JSONを作るコマンド、実データでの承認制の計画の表示はなく、`draft run`は原本の現在のSHA-256を確かめない。これらは、決定を待つ項目として、手順書に書いた。（2026-12-08 の追記: 人の決定は`real review`、`draft run`の入力JSONは`real draft input`が記録から作り、入力の関門が断る理由を先に示す。画面に出す根拠は`real evidence export`が`data/real/work/`に書き、開発サーバーのプレビューだけが読む。`records/human-approval-review.md`の13）
 
 ### 承認者数と承認台帳
 
@@ -1715,7 +1717,7 @@ D45の実行（3回の生成で、2件が検査に合格、1件が不合格）�
 
 | 項目 | 設計 |
 | --- | --- |
-| 設定 | `build.json`の`requiredApprovers`（既定1。2人目が確保できたら2に上げる） |
+| 設定 | `build.json`の`requiredApprovers`（1。2026-12-07 に利用者の方針で運用値を1人とした。要件は人数を定めず、この設定値に従う。2人目を置くときは設定値を上げる） |
 | 前半の形との整合 | 質問、課題カード、結果解説、固定文言の`approval`（前半の型）は、1人目の承認記録のままにする。型を変えない |
 | 2人目以降 | 承認台帳の記録（`ApprovalLedgerRecord`の`APPROVE`）を、記録ごとの不変ファイル`approvals/<targetKind>/<targetId>/<記録のSHA-256>.json`に残す。`targetHash`は、対象のレコードから承認の項目を除いた正準JSONのSHA-256 |
 | 検証 | 現在の内容の`targetHash`と一致し、取り消されていない記録だけを数え、**異なる承認者IDの数**が`requiredApprovers`以上であることを求める。質問、課題カード、結果解説、固定文言では、1人目は対象の`approval`の承認者。`ISSUE`は`approval`を持たないので、台帳の記録だけを数える。内容を変えると`targetHash`が変わり、以前の記録は無効になる |
@@ -2926,7 +2928,7 @@ tasks.mdは作らない。依存関係の順を示す。各段階の終わりに
 | デモデータと「愛媛県」の名称の範囲 | 一部決定 | `REAL_PREFERRED`を既定にし、架空課題は愛媛県の名称を使わない。画面と文書全体で名称を使う範囲は、固定文言の承認で決める（残る） |
 | 価値観マップの図の形式 | 決定済み | 段階の帯（本書「結果画面の表示モデル（d）」の「図の形式の決定」）。レーダーと横棒は採らない。この決定はv1の価値観マップについてのもの。質問方式v2の価値観レーダーは、v2に限って採る（「図の形式の決定」の注記。方針確認の段階で、正式な承認の記録はない） |
 | 公式資料の利用条件と送信可否の確認 | 残る | 人の確認。確認先と担当者は未定。確認までは`REAL_PREFERRED`が架空データに切り替わる |
-| 承認者の人数 | 決定済み | `requiredApprovers`の既定1、目標2。承認台帳で2人目以降を検証する |
+| 承認者の人数 | 決定済み | `requiredApprovers`の運用値は1（2026-12-07 利用者の方針）。要件（Req 8.27、13.3、13.4、用語集の「承認台帳」）は人数を定めず設定値に従うので、要件の変更は要らない。承認台帳で2人目以降を検証する仕組みは残す |
 | Bedrockの許可モデルの用途別の選択 | 決定済み | `generation`は`jp.anthropic.claude-haiku-5-5`、`verification`は`jp.anthropic.claude-opus-5-5`。第二意見は起案と別のモデル。コストと品質の実測は、実呼出しの段階で行う |
 | コンテストの提出期限、審査基準、持ち時間 | 残る | 設計の対象外 |
 | `ai-policy-matching`と`multi-election-ai-analysis`の未実装タスクの扱い | 残る | ユーザーが決める。本設計は両方に触れない |

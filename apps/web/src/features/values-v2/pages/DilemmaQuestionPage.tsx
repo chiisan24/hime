@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Info, ListChecks, SkipForward } from "lucide-react";
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Badge } from "../../../shared/ui/Badge.js";
 import { ConfirmDialog } from "../../values/components/ConfirmDialog.js";
@@ -28,6 +29,8 @@ type DilemmaQuestionPageProps = Readonly<{
    * 結果画面に来た時点で、どの質問も回答かスキップが済んでいる（答え直しでは未回答に戻せない）
    */
   onReturnToResult?: (() => void) | undefined;
+  /** 状況文の上に出す補足（ローカル専用のプレビューの、地域の根拠の札など）。公開の画面は渡さない */
+  extra?: ReactNode;
 }>;
 
 /**
@@ -46,6 +49,7 @@ export function DilemmaQuestionPage({
   onNext,
   onQuit,
   onReturnToResult,
+  extra,
 }: DilemmaQuestionPageProps) {
   const headingRef = useHeadingFocus<HTMLHeadingElement>(question.questionId, true);
   const hintId = useId();
@@ -91,6 +95,7 @@ export function DilemmaQuestionPage({
           <Badge>デモ用の仮の質問</Badge>
         </div>
       ) : null}
+      {extra === undefined || extra === null ? null : <div data-question-extra="true">{extra}</div>}
       <h1
         className="mt-2 text-xl font-bold leading-8 text-ink outline-none"
         ref={headingRef}

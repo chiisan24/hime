@@ -152,6 +152,8 @@ describe("公開の画面で使う質問セット", () => {
 describe("質問セットの状態ごとの表示と、テーマのまとめ方", () => {
   it("DEMO は架空データ、DRAFT は未承認の下書きであることを出し、APPROVED はどちらも出さない", () => {
     expect(QUESTION_SET_LABELS.DEMO).toMatchObject({ badge: "デモ版", banner: "デモ用の架空データです" });
+    // 公式データの根拠がない質問は、仮想的な判断場面として出す（2026-12-09、コンテスト向けの公開）
+    expect(QUESTION_SET_LABELS.DEMO.notice).toContain("公式データに基づく根拠はまだないため、どの質問も仮想的な判断場面です。");
     expect(QUESTION_SET_LABELS.DRAFT).toMatchObject({
       badge: "未承認の下書き",
       banner: "未承認の下書きの質問です（ローカルでの確認専用）",
@@ -270,6 +272,11 @@ describe("未承認の質問（DRAFT）は公開のビルドに入らない", ()
     expect(reachable.filter((file) => file.startsWith("src/features/values-survey/"))).toEqual([]);
     expect(reachable.filter((file) => file.startsWith("src/features/values-v2/preview/"))).toEqual([]);
     expect(reachable.filter((file) => /\.test\.tsx?$/u.test(file))).toEqual([]);
+  });
+
+  it("実データの根拠を読む部品と、それを出す部品（ローカル専用のプレビューだけが使う）には届かない", () => {
+    expect(reachable).not.toContain("src/features/values-v2/regionalEvidence.ts");
+    expect(reachable).not.toContain("src/features/values-v2/components/RegionalEvidence.tsx");
   });
 
   it("届くファイルのどれにも、地域の傾向調査の試作の画面の文（お願い、同意のボタン、年代の区分）が書かれていない", () => {

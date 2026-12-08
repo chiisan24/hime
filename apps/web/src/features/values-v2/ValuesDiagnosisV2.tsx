@@ -9,7 +9,7 @@ import { DilemmaResultPage } from "./pages/DilemmaResultPage.js";
 import { DilemmaStartPage } from "./pages/DilemmaStartPage.js";
 import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "./questionSets.js";
 import type { UiQuestionSet } from "./questionSets.js";
-import type { DilemmaAnswers, UiAxisAnalyzer, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
+import type { DilemmaAnswers, UiAxisAnalyzer, UiDilemmaQuestion, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
 import { useDilemmaAnswers } from "./useDilemmaAnswers.js";
 
 /** 結果画面の下に、診断とは別の内容を足すときに受け取るもの（今は、ローカル専用のプレビューの調査の試作だけが使う） */
@@ -54,6 +54,11 @@ type ValuesDiagnosisV2Props = Readonly<{
    * 公開の画面（app/visitor・app/analyst の routes.tsx）は渡さない。渡さないと、何も足さない。
    */
   renderResultExtra?: ((context: UiResultExtraContext) => ReactNode) | undefined;
+  /**
+   * 質問画面の状況文の上に、質問についての補足（ローカル専用のプレビューの、地域の根拠の札など）を出す関数。
+   * 公開の画面は渡さない。渡さないと、何も足さない。
+   */
+  renderQuestionExtra?: ((question: UiDilemmaQuestion) => ReactNode) | undefined;
 }>;
 
 /** 架空データ・下書きの常時表示（v1 と同じ見た目。768px以上は共通ナビの下に固定） */
@@ -89,6 +94,7 @@ export function ValuesDiagnosisV2({
   analyzeAxes = analyzeValueAxes,
   renderPolicyLink,
   renderResultExtra,
+  renderQuestionExtra,
 }: ValuesDiagnosisV2Props) {
   const { answers, answer, skip, reset } = useDilemmaAnswers();
   const [step, setStep] = useState<Step>({ kind: "start" });
@@ -122,6 +128,7 @@ export function ValuesDiagnosisV2({
       question === undefined ? null : (
         <DilemmaQuestionPage
           answer={answers[question.questionId]}
+          extra={renderQuestionExtra?.(question)}
           onAnswer={answer}
           onNext={() => advanceFrom(step.index, step.editing)}
           onPrevious={() =>

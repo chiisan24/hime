@@ -145,7 +145,7 @@
 
 ## 7. 道具の欠け（決定待ち。この文書では作っていない）
 
-1. **決定の記録のコマンドがない。** 関数`recordSourceReview`、`recordDatasetReview`（`apps/api/src/regional-values/intake/sourceReview.ts`）はあるが、コマンドにつながっていない。決定をコマンドの引数にしない方針は、これまでの決定のままである。選択肢: (a) 対話の確認（`verify-fact`と同じ形で、人が`y`と答えたときだけ書く）を足す。(b) 人が使い捨てのスクリプトで関数を呼ぶ。(c) 記録のJSONを人が直接編集する（契約に通る形で）。稽古のテストは(b)の形で、同じ関数を呼んでいる。
+1. **決定の記録のコマンドがない。** 関数`recordSourceReview`、`recordDatasetReview`（`apps/api/src/regional-values/intake/sourceReview.ts`）はあるが、コマンドにつながっていない。決定をコマンドの引数にしない方針は、これまでの決定のままである。選択肢: (a) 対話の確認（`verify-fact`と同じ形で、人が`y`と答えたときだけ書く）を足す。(b) 人が使い捨てのスクリプトで関数を呼ぶ。(c) 記録のJSONを人が直接編集する（契約に通る形で）。稽古のテストは(b)の形で、同じ関数を呼んでいる。**2026-12-07 追記:** (a)の形で`real review`（`template`、`check`、`record`、`status`）を実装した。使い方は`human-approval-review.md`の10.2。
 2. **`draft run`は、原本の現在のSHA-256を確かめない。** 入力の関門は、現在のSHA-256を与えられたときだけ「原本が変わったら検証済みでない」と判定できるが、`draft run`はそれを与えていない。ビルドの実データの読込み（D44）と`real fact status`は判定する。手順9の再確認が、人の手でこの穴を塞ぐ。直すなら、`draft run`が実データのときに、原本の現在のSHA-256を読んで関門に渡す変更になる（小さな変更だが、挙動を変えるので、決定を待つ）。
 3. **実データのAI下書きの入力JSONを作るコマンドがない。** 手順10は人が組み立てる。
 4. **実データのAI下書きに、承認制の計画の表示がない。** 架空データの確認コマンド（`bedrock:draft-check`）には、送る内容の計画とダイジェストの承認があるが、`draft run`にはない。入力の関門（人が記録した`ALLOWED`）を通ると、そのまま呼ぶ。実データで使う前に、同じ形の承認を足すかどうかを決める。
@@ -160,7 +160,7 @@
 | 経路Bの原本の取得 | 公式サイトからのダウンロード | 取得の許可 |
 | 設定の置き場所（`config/regional-values/`の`neutrality.json`、`build.json`、`draft.json`の実ファイル） | 13.1の承認の結果として作る。いまは試験専用の設定だけがある | 13.1のあと |
 
-補足: 第二意見（`NEUTRALITY_REVIEW`）は、起案とは別のモデルで行う規則（`REVIEW_MODEL_SAME_AS_DRAFT`）がある。いまの`.env.local`は、2つの役割に同じHaiku 5.5を設定しているので、第二意見は拒否される。Opus 5.5を`BEDROCK_VERIFICATION_MODEL_ID`に設定する必要がある（課題候補の下書きには影響しない）。
+補足: 第二意見（`NEUTRALITY_REVIEW`）は、起案とは別のモデルで行う規則（`REVIEW_MODEL_SAME_AS_DRAFT`）がある。いまの`.env.local`は、2つの役割に同じHaiku 5.5を設定しているので、第二意見は拒否される。Opus 5.5を`BEDROCK_VERIFICATION_MODEL_ID`に設定する必要がある（課題候補の下書きには影響しない）。2026-12-08に`jp.anthropic.claude-opus-5-5`へ変えた（`human-approval-review.md`の7.1）。
 
 ## 9. 実行した確認
 

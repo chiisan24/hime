@@ -40,7 +40,7 @@ import { DraftRequestSchema } from "./draft/request.js";
 import { mapClientError } from "./draft/runDraft.js";
 import { FIXTURE_LOGICAL_ROOT } from "./draft/types.js";
 import type { RecordRoot } from "./draft/types.js";
-import { DraftRunSettingsSchema, checkWordsOf, parseArgs, runDraftCommand } from "./draftCli.js";
+import { DraftRunSettingsSchema, checkWordsOf, defaultInferenceOf, parseArgs, runDraftCommand } from "./draftCli.js";
 
 /**
  * The check of the AI draft process against the real Amazon Bedrock, with the fictional data of the repository
@@ -391,6 +391,8 @@ export async function runDraftLiveCheck(options: DraftLiveCheckOptions): Promise
     write("code=LIVE_CHECK_THINKING_NOT_SUPPORTED");
     return 1;
   }
+  // Without `--thinking`, the model is asked as `draft run` asks it by default, and the plan says so.
+  const thinking = flags.thinking ?? defaultInferenceOf(generation)?.thinking;
 
   // 2. The fictional facts, the settings of the checks.
   const configDirectory = resolve(workspaceRoot, flags.configDir);
@@ -483,7 +485,7 @@ export async function runDraftLiveCheck(options: DraftLiveCheckOptions): Promise
       maxInputChars: MAX_CONVERSE_INPUT_CHARS,
       minIntervalMs: MIN_REQUEST_INTERVAL_MS,
     },
-    inference: { thinking: thinkingLabelOf(flags.thinking) },
+    inference: { thinking: thinkingLabelOf(thinking) },
     pricing: {
       asOf: PRICE_TABLE_AS_OF,
       modelId: generation,
@@ -595,7 +597,7 @@ export async function runDraftLiveCheck(options: DraftLiveCheckOptions): Promise
             client: main.client,
             pacer,
             models,
-            ...(flags.thinking === undefined ? {} : { inference: { thinking: flags.thinking } }),
+            ...(thinking === undefined ? {} : { inference: { thinking } }),
             recordRoot: (dataKind) => {
               if (dataKind !== "FIXTURE") {
                 throw new Error("LIVE_CHECK_FIXTURE_ONLY");

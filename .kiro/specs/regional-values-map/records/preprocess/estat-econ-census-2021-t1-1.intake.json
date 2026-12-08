@@ -1,0 +1,29 @@
+{
+  "sourceId": "estat-econ-census-2021-t1-1",
+  "file": "data/real/open-data/e-stat/economic-census-2021/000040067800/converted/b1_001_1-flat.csv",
+  "reference": { "kind": "url", "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040067800&fileKind=0" },
+  "publisher": "総務省・経済産業省",
+  "publishedOn": "2023-06-27",
+  "retrievedAt": "2026-12-06T16:05:07.159Z",
+  "license": { "name": "政府統計の総合窓口（e-Stat）利用規約（政府標準利用規約（第2.0版）準拠、CC BY 4.0互換）", "url": "https://www.e-stat.go.jp/terms-of-use" },
+  "catalog": { "name": "政府統計の総合窓口（e-Stat）", "datasetId": "000040067800" },
+  "expectedOriginal": { "sha256": "88d3b5af0b4822a6459cac55fbb2cc8e7d1a439253306680fbe2d6cbfb2f39bc", "byteLength": 349982 },
+  "conversion": {
+    "originalFile": "data/real/open-data/e-stat/economic-census-2021/000040067800/b1_001_1.xlsx",
+    "procedureId": "table-flatten-v1",
+    "procedureFile": "data/real/open-data/e-stat/economic-census-2021/000040067800/converted/b1_001_1-flat.preprocess.json",
+    "convertedBy": "kiro-agent",
+    "convertedAt": "2026-12-06T17:11:28Z",
+    "correspondence": "ROWS_PRESERVED",
+    "originalRowCount": 4583
+  },
+  "dataset": {
+    "title": "令和３年経済センサス‐活動調査 第１－１表 経営組織(2区分)別全事業所数、男女別従業者数、1km2当たり事業所数及び従業者数－全国、都道府県、郡・支庁等、市区町村",
+    "publisher": "総務省・経済産業省",
+    "sourceUrl": "https://www.e-stat.go.jp/stat-search/files?page=1&layout=datalist&toukei=00200553&tstat=000001145590&cycle=0&tclass1=000001145649&tclass2=000001145667&tclass3=000001145670&tclass4val=0&stat_infid=000040067800",
+    "surveyDate": "2021-06-01",
+    "updatedOn": null,
+    "coverageArea": "全国（都道府県・郡・支庁等・市区町村）",
+    "themeIds": ["ECONOMY_EMPLOYMENT"]
+  }
+}

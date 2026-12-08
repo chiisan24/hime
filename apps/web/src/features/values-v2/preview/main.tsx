@@ -13,6 +13,7 @@ import { UI_VALUE_AXES } from "../demoDilemmas.js";
 import { REGIONAL_DRAFT_QUESTION_SET } from "../drafts/regionalDilemmas.draft.js";
 import { AxisCardsExtraRendererContext } from "../resultSlots.js";
 import { ValuesDiagnosisV2 } from "../ValuesDiagnosisV2.js";
+import { RegionalEvidencePreview } from "./RegionalEvidencePreview.js";
 import "../../../styles.css";
 
 /*
@@ -25,6 +26,9 @@ import "../../../styles.css";
  * - #regional-draft: 地域課題に基づく未承認の下書き12問（DRAFT）で、診断の流れを確かめる。結果画面の下に、
  *   地域の傾向調査（任意・匿名）の協力のお願いの試作を出す（送信しない）。公開の画面には出さない。
  * - #survey-report: 地域の傾向調査の集計の見本（架空データ。行政に渡す表の形）。
+ * - #regional-evidence: 下書き12問に、実データの根拠（公式データの事実とAIの課題の候補）をつないだ試作。
+ *   根拠のファイルは `npm run regional-values -- real evidence export` が data/real/work/ に書き（Git の管理外）、
+ *   開発サーバーだけが渡す（vite.config.ts）。質問画面にテーマの根拠を、結果画面のレーダーの下に根拠の一覧を出す。
  * 共通の枠は公開の画面と同じ見た目にするため、MemoryRouter の "/values" の上に AppShell を置く。
  * 診断の結果画面のレーダーは、回答から計算した値で描く（axisAnalysis.ts）。サンプル値は #radar-sample の欄だけに出す。
  */
@@ -66,6 +70,8 @@ function PreviewPage() {
       return <RegionalDraftPreview />;
     case "#survey-report":
       return <SurveyReportPreview questionSet={REGIONAL_DRAFT_QUESTION_SET} />;
+    case "#regional-evidence":
+      return <RegionalEvidencePreview questionSet={REGIONAL_DRAFT_QUESTION_SET} />;
     default:
       return <ValuesDiagnosisV2 />;
   }

@@ -290,4 +290,35 @@ describe("SourceConversionSchema and the conversion of a source", () => {
     expect(RegionalSourceSchema.safeParse({ dataKind: "FIXTURE", sourceId: "s" }).success).toBe(true);
     expect(RegionalSourceSchema.safeParse({ dataKind: "FIXTURE", sourceId: "s", conversion: conversion() }).success).toBe(false);
   });
+
+  // 119 data rows and a header in the result; the original had 128 rows: the data, 2 rows of title, 3 of header, 2 notes and 2 blank.
+  const breakdown = (overrides: Json = {}): Json => ({
+    originalTotalRowCount: 128,
+    originalDataRowCount: 119,
+    excludedRowCounts: { TITLE: 2, HEADER: 3, NOTE: 2, BLANK: 2 },
+    ...overrides,
+  });
+
+  it("keeps all the rows of the original, its data rows and the rows left out by reason apart, when they are given", () => {
+    expect(SourceConversionSchema.safeParse(conversion({ rowBreakdown: breakdown() })).success).toBe(true);
+    expect(RealSourceSchema.safeParse(source({ conversion: conversion({ rowBreakdown: breakdown() }) })).success).toBe(true);
+    // A record made before the rows were told apart has no breakdown, and is still a record of a conversion.
+    expect(SourceConversionSchema.safeParse(conversion()).success).toBe(true);
+  });
+
+  it("needs the breakdown to add up to all the rows, and its data rows and the header to be the rows of the result", () => {
+    expect(rejectedPaths(SourceConversionSchema, conversion({ rowBreakdown: breakdown({ originalTotalRowCount: 127 }) }))).toContain(
+      "rowBreakdown.originalTotalRowCount",
+    );
+    expect(
+      rejectedPaths(SourceConversionSchema, conversion({ rowBreakdown: breakdown({ originalTotalRowCount: 129, originalDataRowCount: 120 }) })),
+    ).toContain("rowBreakdown.originalDataRowCount");
+  });
+
+  it("refuses a reason that is not a code, a count that is not a whole number, and another item", () => {
+    for (const excludedRowCounts of [{ title: 9 }, { TITLE: 1.5, HEADER: 7.5 }, { TITLE: -1, HEADER: 10 }]) {
+      expect(SourceConversionSchema.safeParse(conversion({ rowBreakdown: breakdown({ excludedRowCounts }) })).success, JSON.stringify(excludedRowCounts)).toBe(false);
+    }
+    expect(SourceConversionSchema.safeParse(conversion({ rowBreakdown: breakdown({ extra: 1 }) })).success).toBe(false);
+  });
 });
