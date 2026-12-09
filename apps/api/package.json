@@ -25,6 +25,7 @@
     "analysis": "tsc -p tsconfig.json && node dist/analysis/main.js",
     "regional-values": "tsc -p tsconfig.json && node dist/regional-values/main.js",
     "election-real": "tsc -p tsconfig.json && node dist/election/real/main.js",
+    "election-admin": "tsc -p tsconfig.json && node dist/election/admin/main.js",
     "ocr-vision": "tsc -p tsconfig.json && node --env-file-if-exists=../../.env.local dist/ocr/vision/main.js"
   },
   "dependencies": {

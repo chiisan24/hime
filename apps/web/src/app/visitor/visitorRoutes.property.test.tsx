@@ -37,6 +37,8 @@ const EXISTING_ANALYST_ROUTE_TEMPLATES = [
   "/analyst/evaluation",
   "/analyst/p0",
   "/analyst/aws",
+  "/analyst/election-admin",
+  "/analyst/local-check",
 ] as const;
 
 /** h1 shown by each analyst page in Analyst Mode; must never appear in Visitor Mode. */
@@ -50,6 +52,8 @@ const ANALYST_HEADING_BY_TEMPLATE = {
   "/analyst/evaluation": "評価",
   "/analyst/p0": "P0完成判定",
   "/analyst/aws": "AWS診断",
+  "/analyst/election-admin": "選挙情報の更新",
+  "/analyst/local-check": "ローカル確認画面",
 } as const satisfies Record<(typeof EXISTING_ANALYST_ROUTE_TEMPLATES)[number], string>;
 
 const PATH_PARAMETER_PATTERN = /:[A-Za-z]+/gu;

@@ -12,6 +12,8 @@ import {
   SchedulePage,
   VenuePage,
 } from "../public/pages.js";
+import { AnalystElectionAdminPage } from "./electionAdmin/ElectionAdminPage.js";
+import { AnalystLocalCheckPage } from "./electionAdmin/LocalCheckPage.js";
 import { ANALYST_NAV_ITEMS } from "./navigationItems.js";
 import {
   AnalystAwsPage,
@@ -58,6 +60,10 @@ export function AppRoutes() {
         <Route path="analyst/evaluation" element={<AnalystEvaluationPage />} />
         <Route path="analyst/p0" element={<AnalystP0Page />} />
         <Route path="analyst/aws" element={<AnalystAwsPage />} />
+        {/* ローカル専用の選挙情報の更新（ローカルAPI npm run election-admin が保存する。公開ビルドには入らない） */}
+        <Route path="analyst/election-admin" element={<AnalystElectionAdminPage />} />
+        {/* 保存した選挙情報を、選挙の画面の形で確認する（data/electionDataSource.ts は書き換えない） */}
+        <Route path="analyst/local-check" element={<AnalystLocalCheckPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

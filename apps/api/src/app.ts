@@ -22,6 +22,11 @@ export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 export type CreateAppOptions = Readonly<{
   allowOriginlessTestRequests?: boolean;
+  /**
+   * Adds local-only routes (for example the election admin) behind the same Host, Origin,
+   * method, JSON and nonce checks as every other route.
+   */
+  registerRoutes?: (app: Express) => void;
 }>;
 
 const sendHealth: RequestHandler = (_request, response) => {
@@ -54,6 +59,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.get("/health", sendHealth);
   app.get("/api/v1/health", sendHealth);
   registerSessionRoute(app, nonce);
+  options.registerRoutes?.(app);
 
   app.use(handleLocalBoundaryError);
 

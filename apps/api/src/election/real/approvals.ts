@@ -50,7 +50,10 @@ export const APPROVAL_FILE_RELATIVE_PATH = "election/approvals.json";
 
 export function resolveReview(
   fact: Pick<ExtractedFact, "factId">,
-  material: Pick<SourceManifestRecord, "adoptionDecision" | "usage">,
+  material: Readonly<{
+    adoptionDecision: SourceManifestRecord["adoptionDecision"];
+    usage: Pick<SourceManifestRecord["usage"], "status">;
+  }>,
   approvals: ApprovalFile,
 ): ExportFact["review"] {
   const entry = approvals.approvals.find((candidate) => candidate.factId === fact.factId);

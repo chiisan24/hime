@@ -27,9 +27,11 @@ import {
   ELECTION_REAL_EXPORT_STORAGE_PATH,
   ElectionRealExportSchema,
   type ElectionRealExport,
-  type ExportMaterial,
+  type ExportFactInput,
+  type ExportMaterialInput,
 } from "./exportSchema.js";
 import { extractElectionFacts, type FactSource } from "./facts.js";
+import { manualExportParts, type ManualElection } from "./manualEntries.js";
 import { createManifestStore } from "./manifestStore.js";
 import { htmlToTextLines } from "./officialText.js";
 import type { MaterialPlan } from "./plan.js";
@@ -50,10 +52,15 @@ export type BuildErrorCode = (typeof BUILD_ERROR_CODES)[number];
 export type BuildError = Readonly<{ code: BuildErrorCode; sourceId?: string }>;
 
 export type BuildExportDeps = Readonly<{
+  /** The election to export; the election of the plan by default. */
+  electionId?: string;
   /** Test seam for the PDF text layer; pdfjs-dist is used by default. */
   extractor?: PdfTextExtractor;
+  /** Values entered on the local election admin screen; used only when they are for the exported election. */
+  manual?: ManualElection | undefined;
   now: () => Date;
-  plan: MaterialPlan;
+  /** The tracked plan of official documents. Its documents are read only for the plan's own election. */
+  plan: MaterialPlan | null;
   realDataRoot: string;
   registry: ValidatedRegistry;
 }>;
@@ -146,29 +153,75 @@ async function loadSource(
   };
 }
 
+type Finding = ElectionRealExport["findings"][number];
+
+function factKey(fact: Pick<ExportFactInput, "candidateId" | "kind">): string {
+  return `${fact.kind}:${fact.candidateId ?? ""}`;
+}
+
+/** Notes where a manual value differs from a document value of the same item, or is not shown. */
+function manualFindings(
+  manualFacts: readonly ExportFactInput[],
+  documentFacts: readonly ExportFactInput[],
+  approvedKeys: ReadonlySet<string>,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const fact of manualFacts) {
+    const item = `${fact.kind}${fact.candidateId === null ? "" : `.${fact.candidateId}`}`;
+    if (approvedKeys.has(factKey(fact))) {
+      findings.push({
+        code: `MANUAL_ENTRY_NOT_SHOWN.${item}`,
+        message: "承認済みの公式資料の値があるため、手入力の値は画面に出しません。",
+        sourceId: fact.sourceId,
+      });
+      continue;
+    }
+    const differing = documentFacts.find(
+      (document) =>
+        factKey(document) === factKey(fact) &&
+        (document.valueNumber !== fact.valueNumber || document.valueDate !== fact.valueDate),
+    );
+    if (differing !== undefined) {
+      findings.push({
+        code: `MANUAL_ENTRY_DIFFERS.${item}`,
+        message: `手入力の値（${fact.valueText}）が、公式資料から読み取った値（${differing.valueText}）と異なります。画面には手入力の値を出します。`,
+        sourceId: fact.sourceId,
+      });
+    }
+  }
+  return findings;
+}
+
 /**
- * Builds the local-only export of official election data from the registered materials:
- * reads each raw file (checking its SHA-256), takes its text layer through the existing
- * EXTRACT stage, reads facts with fixed rules, applies the human decisions of the
- * approval file, and writes one validated file below `data/real`. Nothing here calls
- * Bedrock or any network, and nothing is approved by this code.
+ * Composes the local-only export of official election data without writing it: reads each
+ * registered raw file of the plan (checking its SHA-256), takes its text layer through the
+ * existing EXTRACT stage, reads facts with fixed rules, adds the values entered on the local
+ * election admin screen, applies the human decisions of the approval file, and validates the
+ * result and its data boundary. Nothing here calls Bedrock or any network, and nothing is
+ * approved by this code.
  */
-export async function buildElectionRealExport(
+export async function composeElectionRealExport(
   deps: BuildExportDeps,
-): Promise<Result<BuildExportOutcome, BuildError>> {
-  const election = deps.registry.elections.find((entry) => entry.electionId === deps.plan.electionId);
+): Promise<Result<ElectionRealExport, BuildError>> {
+  const electionId = deps.electionId ?? deps.plan?.electionId;
+  const election =
+    electionId === undefined ? undefined : deps.registry.elections.find((entry) => entry.electionId === electionId);
   if (election === undefined) {
     return fail("UNKNOWN_ELECTION");
   }
+  // The documents of the plan belong to the plan's election only.
+  const planItems = deps.plan !== null && deps.plan.electionId === election.electionId ? deps.plan.materials : [];
 
-  let latest: readonly SourceManifestRecord[];
-  try {
-    latest = await createManifestStore(deps.realDataRoot).listLatest();
-  } catch {
-    return fail("MANIFEST_MISSING");
+  let latest: readonly SourceManifestRecord[] = [];
+  if (planItems.length > 0) {
+    try {
+      latest = await createManifestStore(deps.realDataRoot).listLatest();
+    } catch {
+      return fail("MANIFEST_MISSING");
+    }
   }
   const loaded: LoadedSource[] = [];
-  for (const item of deps.plan.materials) {
+  for (const item of planItems) {
     const record = latest.find((entry) => entry.sourceId === item.sourceId && entry.electionId === election.electionId);
     if (record === undefined) {
       return fail("MANIFEST_MISSING", item.sourceId);
@@ -193,7 +246,7 @@ export async function buildElectionRealExport(
     loaded.map(({ record }) => [String(record.sourceId), record] as const),
   );
 
-  const facts = extraction.facts.map((fact) => {
+  const documentFacts: ExportFactInput[] = extraction.facts.map((fact) => {
     const record = recordOf.get(fact.sourceId);
     return {
       candidateId: fact.candidateId,
@@ -216,15 +269,33 @@ export async function buildElectionRealExport(
     };
   });
 
-  const materials: ExportMaterial[] = [];
-  for (const item of deps.plan.materials) {
+  const manual =
+    deps.manual !== undefined && deps.manual.electionId === election.electionId
+      ? manualExportParts(deps.manual, approvals.value)
+      : { facts: [], materials: [] };
+  if (manual.materials.some((material) => planItems.some((item) => item.sourceId === material.sourceId))) {
+    return fail("EXPORT_INVALID");
+  }
+  // The screens show the first fact of an item. A manual value comes before the values read
+  // from documents, unless a document value of that item is already approved by a person.
+  const approvedKeys = new Set(
+    documentFacts.filter((fact) => fact.review.status === "APPROVED").map((fact) => factKey(fact)),
+  );
+  const facts: ExportFactInput[] = [
+    ...manual.facts.filter((fact) => !approvedKeys.has(factKey(fact))),
+    ...documentFacts,
+    ...manual.facts.filter((fact) => approvedKeys.has(factKey(fact))),
+  ];
+
+  const materials: ExportMaterialInput[] = [];
+  for (const item of planItems) {
     const source = loaded.find(({ record }) => record.sourceId === item.sourceId);
     const officialUrl = source === undefined ? undefined : officialUrlOf(source.record);
     if (source === undefined || officialUrl === undefined) {
       return fail("EXPORT_INVALID", item.sourceId);
     }
     const { record } = source;
-    const textLayer: ExportMaterial["textLayer"] =
+    const textLayer: ExportMaterialInput["textLayer"] =
       item.format === "html"
         ? "HTML_TEXT"
         : !source.hasText
@@ -253,6 +324,7 @@ export async function buildElectionRealExport(
       },
     });
   }
+  materials.push(...manual.materials);
 
   const bulletin = materials.find((material) => material.role === "BULLETIN");
   const reasons: ElectionRealExport["policy"]["reasons"] =
@@ -313,7 +385,10 @@ export async function buildElectionRealExport(
       status: election.status,
     },
     facts,
-    findings: extraction.findings.map(({ code, message, sourceId }) => ({ code, message, sourceId })),
+    findings: [
+      ...extraction.findings.map(({ code, message, sourceId }) => ({ code, message, sourceId })),
+      ...manualFindings(manual.facts, documentFacts, approvedKeys),
+    ],
     generatedAt: deps.now().toISOString(),
     kind: "ELECTION_REAL_LOCAL_EXPORT",
     materials,
@@ -334,18 +409,42 @@ export async function buildElectionRealExport(
   if (!boundary.ok) {
     return fail("BOUNDARY_REJECTED");
   }
+  return { ok: true, value: parsed.data };
+}
 
+/** The bytes of the export file, as `writeElectionRealExport` writes them. */
+export function serializeElectionRealExport(data: ElectionRealExport): Uint8Array {
+  return new TextEncoder().encode(`${JSON.stringify(data, null, 2)}\n`);
+}
+
+/** Replaces the export file below `data/real` in one atomic step; on failure the old file stays. */
+export async function writeElectionRealExport(
+  realDataRoot: string,
+  data: ElectionRealExport,
+): Promise<Result<BuildExportOutcome, BuildError>> {
   try {
     const written = await atomicReplaceFile({
-      allowedRoot: deps.realDataRoot,
-      bytes: new TextEncoder().encode(`${JSON.stringify(parsed.data, null, 2)}\n`),
+      allowedRoot: realDataRoot,
+      bytes: serializeElectionRealExport(data),
       relativePath: ELECTION_REAL_EXPORT_RELATIVE_PATH,
     });
     return {
       ok: true,
-      value: { contentHash: written.contentHash, export: parsed.data, relativePath: written.relativePath },
+      value: { contentHash: written.contentHash, export: data, relativePath: written.relativePath },
     };
   } catch {
     return fail("WRITE_FAILED");
   }
+}
+
+/**
+ * Builds the local-only export of official election data from the registered materials
+ * (and the manual entries of the election, when given) and writes one validated file below
+ * `data/real`. See `composeElectionRealExport`.
+ */
+export async function buildElectionRealExport(
+  deps: BuildExportDeps,
+): Promise<Result<BuildExportOutcome, BuildError>> {
+  const composed = await composeElectionRealExport(deps);
+  return composed.ok ? writeElectionRealExport(deps.realDataRoot, composed.value) : composed;
 }

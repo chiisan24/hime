@@ -21,7 +21,8 @@ export type LocalElection = Readonly<{
   HomeElectionSummary: ComponentType;
   SchedulePage: ComponentType;
   CandidatesPage: ComponentType;
-  CandidateDetailPage: ComponentType;
+  /** candidateId を渡さないときは、URL（/candidates/:candidateId）の候補者を出す */
+  CandidateDetailPage: ComponentType<Readonly<{ candidateId?: string }>>;
   ComparisonPage: ComponentType;
   VenuePage: ComponentType;
   /** 共通の枠（shared/ui/AppShell.tsx）に出す、ローカル検証用の実データの表示 */

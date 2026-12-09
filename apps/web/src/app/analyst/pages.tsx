@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   Cloud,
   Database,
+  FileText,
   Play,
 } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -54,6 +55,12 @@ const ANALYST_HOME_LINKS: readonly FeatureLink[] = [
     label: "AWS診断画面を見る",
     description: "読み取り診断の結果表示枠です。",
     icon: Cloud,
+  },
+  {
+    to: "/analyst/election-admin",
+    label: "選挙情報を更新する",
+    description: "ローカル専用。日程・候補者・投票情報と出典を登録し、表示用データを作り直します。",
+    icon: FileText,
   },
 ];
 

@@ -5,6 +5,7 @@ import { createStoragePathConfig } from "../../config/paths.js";
 import type { PdfTextExtractor } from "../../extract/pdfTextExtractor.js";
 import { buildElectionRealExport } from "./buildExport.js";
 import { readRegistryWithLocalElections } from "./localRegistry.js";
+import { readManualEntries } from "./manualEntries.js";
 import { MATERIAL_PLAN_RELATIVE_PATH, MaterialPlanSchema, type MaterialPlan } from "./plan.js";
 import { registerMaterials } from "./register.js";
 
@@ -22,6 +23,8 @@ const USAGE_LINES: readonly string[] = [
   "             from data/real/raw: raw record, ingest record and Source Manifest record",
   "  build      Read facts from the registered documents and write the local-only export",
   "             (data/real/election/export/election-real.json). Nothing is sent anywhere.",
+  "             Values entered on the local election admin screen (data/real/election/manual-entries.json)",
+  "             are added as unapproved facts.",
   "  The elections are those of config/election/elections.json and, when it exists, of the local-only",
   "  data/real/election/elections-local.json (the real candidates; never tracked by Git).",
 ];
@@ -88,8 +91,15 @@ export async function runElectionRealCli(
     return 0;
   }
 
+  // Values entered on the local election admin screen (never tracked); a broken file stops the build.
+  const manual = await readManualEntries(realDataRoot);
+  if (!manual.ok) {
+    io.write(`Election real data: ${manual.error.code} (data/real/election/manual-entries.json could not be read or validated)`);
+    return 1;
+  }
   const built = await buildElectionRealExport({
     ...(options.extractor === undefined ? {} : { extractor: options.extractor }),
+    manual: manual.value.elections.find((entry) => entry.electionId === plan.electionId),
     now: options.now ?? (() => new Date()),
     plan,
     realDataRoot,

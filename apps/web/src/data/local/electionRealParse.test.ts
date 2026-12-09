@@ -51,6 +51,25 @@ describe("書き出しファイルの検査", () => {
     expect(errorsOf({ ...syntheticElectionRealExport(), ...patch })).not.toEqual([]);
   });
 
+  it("選挙情報の更新画面で手入力した値と出典を読み込み、未承認のまま扱う", () => {
+    const data = mutated((value) => {
+      const materials = value["materials"] as Json[];
+      const manual = { ...materials[0], sourceId: "manual-1", textLayer: "MANUAL" };
+      value["materials"] = [...materials, manual];
+      const facts = factsOf(value);
+      value["facts"] = [
+        { ...facts[0], factId: "manual-1.turnout-percent", locator: { kind: "manual-entry" }, review: { blockedBy: null, reviewedAt: null, reviewerId: null, status: "PENDING" }, sourceId: "manual-1" },
+        ...facts,
+      ];
+      value["counts"] = { ...(value["counts"] as Json), facts: facts.length + 1, materials: materials.length + 1, pendingFacts: Number((value["counts"] as Json)["pendingFacts"]) + 1 };
+    });
+
+    const result = parseElectionRealData(data);
+
+    expect(result.ok ? result.data.facts[0]?.locator : result.errors).toEqual({ kind: "manual-entry" });
+    expect(result.ok && result.data.materials.at(-1)?.textLayer).toBe("MANUAL");
+  });
+
   it("政策の状態が NOT_READY でない書き出しは読み込まない（政策は、このファイルから表示しない）", () => {
     const data = mutated((value) => {
       value["policy"] = { reasons: [], status: "READY" };
