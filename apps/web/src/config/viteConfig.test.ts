@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Plugin, UserConfig } from "vite";
 
-import { createWebViteConfig } from "../../vite.config.js";
+import { createWebViteConfig, LOCAL_REGIONAL_EVIDENCE_FILE } from "../../vite.config.js";
+import { LOCAL_REGIONAL_EVIDENCE_URL } from "../features/values-v2/regionalEvidence.js";
 import { WEB_BUILD_MARKER_FILENAME } from "./applicationMode.js";
 
 function aliasFor(config: UserConfig, name: string): string | undefined {
@@ -81,6 +82,39 @@ describe("createWebViteConfig", () => {
       strictPort: true,
     });
     expect(pluginNames(config)).toContain("web-build-marker");
+  });
+
+  // The local evidence of the regional values diagnosis (real data, not in Git) is given by the dev server only, never built.
+  it.each([undefined, "development", "production", "analyst", "test"])(
+    "gives the local evidence of the diagnosis from the dev server only for mode %s",
+    (mode) => {
+      expect(findPlugin(createWebViteConfig(mode), "local-regional-evidence")?.apply).toBe("serve");
+    },
+  );
+
+  it("gives one fixed file below data/real/work, and only for GET and HEAD of its own URL", () => {
+    expect(
+      path.relative(path.resolve(webRoot, "..", ".."), LOCAL_REGIONAL_EVIDENCE_FILE).split(path.sep).join("/"),
+    ).toBe("data/real/work/regional-values/regional-evidence.json");
+
+    type Handler = (request: { method?: string; url?: string }, response: unknown, next: () => void) => void;
+    const uses: [string, Handler][] = [];
+    const configureServer = findPlugin(createWebViteConfig("development"), "local-regional-evidence")?.configureServer;
+    expect(typeof configureServer).toBe("function");
+    (configureServer as (server: unknown) => void)({
+      middlewares: { use: (route: string, handler: Handler) => uses.push([route, handler]) },
+    });
+    expect(uses.map(([route]) => route)).toEqual([LOCAL_REGIONAL_EVIDENCE_URL]);
+
+    const handler = uses[0]?.[1];
+    let passed = 0;
+    handler?.({ method: "POST", url: "/" }, {}, () => {
+      passed += 1;
+    });
+    handler?.({ method: "GET", url: "/other.json" }, {}, () => {
+      passed += 1;
+    });
+    expect(passed).toBe(2);
   });
 
   // The past election (PAST_REAL) data and screens stay out of the visitor build and dev server.

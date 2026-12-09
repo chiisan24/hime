@@ -1,0 +1,85 @@
+{
+  "procedureId": "table-flatten-v2",
+  "input": {
+    "file": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/n0001.csv",
+    "format": "CSV"
+  },
+  "output": {
+    "csvFile": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/converted/n0001-flat.csv",
+    "recordFile": "data/real/open-data/e-stat/medical-facility-dynamic-2025/000040501271/converted/n0001-flat.v2.preprocess.json"
+  },
+  "header": {
+    "rows": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "levels": [
+      [
+        3
+      ],
+      [
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    ],
+    "fillRightRows": [
+      3,
+      4
+    ]
+  },
+  "columns": [
+    {
+      "source": 1,
+      "name": "地域"
+    },
+    {
+      "source": 2
+    },
+    {
+      "source": 3
+    },
+    {
+      "source": 4
+    },
+    {
+      "source": 5
+    },
+    {
+      "source": 6
+    },
+    {
+      "source": 7
+    },
+    {
+      "source": 8
+    },
+    {
+      "source": 9
+    },
+    {
+      "source": 10
+    },
+    {
+      "source": 11
+    },
+    {
+      "source": 12
+    },
+    {
+      "source": 13
+    },
+    {
+      "source": 14
+    }
+  ],
+  "data": {
+    "fromRow": 10
+  }
+}

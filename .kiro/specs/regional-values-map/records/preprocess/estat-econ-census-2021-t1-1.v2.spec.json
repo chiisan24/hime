@@ -1,0 +1,68 @@
+{
+  "procedureId": "table-flatten-v2",
+  "input": {
+    "file": "data/real/open-data/e-stat/economic-census-2021/000040067800/b1_001_1.xlsx",
+    "format": "XLSX",
+    "sheet": "b1_001_1"
+  },
+  "output": {
+    "csvFile": "data/real/open-data/e-stat/economic-census-2021/000040067800/converted/b1_001_1-flat.csv",
+    "recordFile": "data/real/open-data/e-stat/economic-census-2021/000040067800/converted/b1_001_1-flat.v2.preprocess.json"
+  },
+  "header": {
+    "rows": [
+      6,
+      7,
+      8
+    ],
+    "levels": [
+      [
+        6
+      ],
+      [
+        7
+      ],
+      [
+        8
+      ]
+    ]
+  },
+  "columns": [
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    },
+    {
+      "source": 3
+    },
+    {
+      "source": 4
+    },
+    {
+      "source": 5
+    },
+    {
+      "source": 6
+    },
+    {
+      "source": 7
+    },
+    {
+      "source": 8
+    },
+    {
+      "source": 9
+    },
+    {
+      "source": 10
+    },
+    {
+      "source": 11
+    }
+  ],
+  "data": {
+    "fromRow": 9
+  }
+}

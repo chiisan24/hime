@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,8 +13,21 @@ import {
   WEB_BUILD_MARKER_FILENAME,
 } from "./src/config/applicationMode.js";
 import type { BuildTarget } from "./src/config/applicationMode.js";
+import { LOCAL_REGIONAL_EVIDENCE_URL } from "./src/features/values-v2/regionalEvidence.js";
 
 const WEB_ROOT = path.dirname(fileURLToPath(import.meta.url));
+
+/** `npm run regional-values -- real evidence export` が書く、地域価値観診断の根拠（実データ。Git の管理外） */
+export const LOCAL_REGIONAL_EVIDENCE_FILE = path.resolve(
+  WEB_ROOT,
+  "..",
+  "..",
+  "data",
+  "real",
+  "work",
+  "regional-values",
+  "regional-evidence.json",
+);
 
 function routeEntryPath(target: BuildTarget): string {
   return path.resolve(
@@ -79,11 +93,45 @@ function buildMarkerPlugin(target: BuildTarget): Plugin {
   };
 }
 
+/**
+ * 地域価値観診断の根拠（実データ）を、開発サーバーだけが渡す（ローカル専用のプレビューの #regional-evidence が読む）。
+ * apply: "serve" なので、ビルド（dist・dist-analyst）にも vite preview にも入らない。
+ * 渡すのは決まった1つのファイル（LOCAL_REGIONAL_EVIDENCE_FILE）だけで、ほかの場所は読まない。ないときは 404。
+ */
+function localRegionalEvidencePlugin(): Plugin {
+  return {
+    name: "local-regional-evidence",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(LOCAL_REGIONAL_EVIDENCE_URL, (request, response, next) => {
+        const rest = (request.url ?? "/").split("?")[0];
+        if ((request.method !== "GET" && request.method !== "HEAD") || (rest !== "/" && rest !== "")) {
+          next();
+          return;
+        }
+        void readFile(LOCAL_REGIONAL_EVIDENCE_FILE).then(
+          (bytes) => {
+            response.statusCode = 200;
+            response.setHeader("Content-Type", "application/json; charset=utf-8");
+            response.setHeader("Cache-Control", "no-store");
+            response.end(request.method === "HEAD" ? undefined : bytes);
+          },
+          () => {
+            response.statusCode = 404;
+            response.setHeader("Cache-Control", "no-store");
+            response.end();
+          },
+        );
+      });
+    },
+  };
+}
+
 export function createWebViteConfig(mode: unknown): UserConfig {
   const target = resolveBuildTarget(mode);
 
   return {
-    plugins: [react(), tailwindcss(), buildMarkerPlugin(target)],
+    plugins: [react(), tailwindcss(), buildMarkerPlugin(target), localRegionalEvidencePlugin()],
     resolve: {
       alias: {
         "#app-routes": routeEntryPath(target),

@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { createPacer } from "../analysis/pacer.js";
 import type { Pacer } from "../analysis/pacer.js";
-import { createBedrockConverseClient } from "../aws/bedrockConverse.js";
+import { ALLOWED_BEDROCK_MODEL_IDS, THINKING_DISABLED_MODEL_IDS, createBedrockConverseClient } from "../aws/bedrockConverse.js";
 import type { BedrockConverseClient } from "../aws/bedrockConverse.js";
 import { resolveAwsConfig } from "../config/aws.js";
 import { createFileIngestStore } from "../ingest/ingestStore.js";
@@ -23,7 +23,7 @@ import { createDraftStore } from "./draft/draftStore.js";
 import type { DraftStore } from "./draft/draftStore.js";
 import { DraftRequestSchema } from "./draft/request.js";
 import { adoptDraft, approveTarget, rejectDraft, revokeApproval } from "./draft/review.js";
-import { runDraft } from "./draft/runDraft.js";
+import { modelRoleOf, runDraft } from "./draft/runDraft.js";
 import type { DraftInference, DraftModels } from "./draft/runDraft.js";
 import { defaultRecordRoot } from "./draft/types.js";
 import type { RecordRoot } from "./draft/types.js";
@@ -45,7 +45,10 @@ export type DraftCommandSeams = Readonly<{
   pacer?: Pacer;
   /** The models of the two roles. Without them they are read from the settings of the environment. */
   models?: DraftModels;
-  /** How the model is asked (the thinking). Without it the defaults of the service apply. No option of the command sets it: only the check of the real model does. */
+  /**
+   * How the model is asked (the thinking). Without it, `defaultInferenceOf` the model of the task. No option of the command sets it: only
+   * the check of the real model does.
+   */
   inference?: DraftInference;
   /** Whether an original is a registered election bulletin. Without it the intake records are asked. */
   isElectionBulletin?: (sha256: string) => Promise<boolean>;
@@ -79,6 +82,19 @@ export const DraftRunSettingsSchema = z
   .strict();
 
 export type DraftRunSettings = z.infer<typeof DraftRunSettingsSchema>;
+
+/**
+ * How `draft run` asks a model when the seam gives nothing. A model that may be called but cannot turn its thinking off (Claude Opus 5.5,
+ * the model of the second opinion) is asked to think as little as it can (`ADAPTIVE` at `low`): its thinking is output, which counts
+ * against the limit of the output (`CONVERSE_MAX_TOKENS`) and against the cost, and the second opinion is a check against fixed rules,
+ * not a task that needs long thought. Any other model is asked as it always was, with the defaults of the service. The limit of the
+ * output stays as it is; it is raised only if a run says that the output was cut off (`truncated=true`).
+ */
+export function defaultInferenceOf(modelId: string): DraftInference | undefined {
+  return ALLOWED_BEDROCK_MODEL_IDS.includes(modelId) && !THINKING_DISABLED_MODEL_IDS.includes(modelId)
+    ? { thinking: { mode: "ADAPTIVE", effort: "low" } }
+    : undefined;
+}
 
 /** The lists of words of the settings, as the checks and the prompt take them (one place, so that they cannot drift). */
 export function checkWordsOf(settings: DraftRunSettings): DraftCheckWords {
@@ -243,6 +259,7 @@ async function draftRun(args: readonly string[], options: DraftCommandOptions): 
     }
     models = { generation: aws.value.models.generation, verification: aws.value.models.verification };
   }
+  const inference = seams.inference ?? defaultInferenceOf(models[modelRoleOf(task)]);
 
   const ingest = createFileIngestStore({ realDataRoot: join(options.workspaceRoot, "data", "real") });
   const outcome = await runDraft(
@@ -252,7 +269,7 @@ async function draftRun(args: readonly string[], options: DraftCommandOptions): 
       pacer: seams.pacer ?? createPacer(),
       now: options.now ?? ((): Date => new Date()),
       models,
-      ...(seams.inference === undefined ? {} : { inference: seams.inference }),
+      ...(inference === undefined ? {} : { inference }),
       gate: { limits: { maxEvidenceUnits: config.settings.maxEvidenceUnits, evidenceMaxChars: config.settings.evidenceMaxChars } },
       isElectionBulletin:
         seams.isElectionBulletin ??
