@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "electionId": "ehime-governor-2026-21",
+  "adoptionRuleVersion": "election-real-adoption-v1",
+  "materials": [
+    {
+      "sourceId": "ehime-2026-schedule",
+      "role": "SCHEDULE",
+      "format": "html",
+      "file": "ehime-gov-2026-schedule.html",
+      "officialUrl": "https://www.pref.ehime.jp/page/128211.html",
+      "retrievedAt": "2026-12-07T20:06:57.015Z",
+      "sha256": "d467d7ed06191eacf01794573f1abe603b57627ba9866fa040e41ff33b224092",
+      "issuer": "愛媛県選挙管理委員会",
+      "title": "各種選挙の日程-令和8年中の選挙日程-",
+      "sourceType": "official-order",
+      "publishedAt": "2026-07-17",
+      "electionCorrespondenceEvidence": "表の「愛媛県知事選挙」の行の選挙期日が令和8年11月15日で、登録した選挙の投票日と一致する。公開日は、ページに記載された更新日による。",
+      "usage": {
+        "status": "UNKNOWN",
+        "checkedAt": "2026-12-08",
+        "checkedTarget": "https://www.pref.ehime.jp/page/14959.html（リンク・著作権・免責事項等）",
+        "evidence": "掲載情報の著作権は県又はコンテンツ提供者にあり、私的使用のための複製や引用など著作権法上認められた場合を除き、無断で複製・転用できないと記載されている。この資料の再利用（ローカル検証での表示、公開）を個別に許諾する記載は確認できなかったため、利用条件は未確認とする。人による確認が必要。"
+      },
+      "adoptionDecision": "EXCLUDED",
+      "adoptionReason": "利用条件が未確認のため正式採用せず、候補として管理する。人が利用条件を確認した後に、採用を判断する。"
+    },
+    {
+      "sourceId": "ehime-2026-count",
+      "role": "COUNT",
+      "format": "pdf",
+      "file": "ehime-gov-2026-count.pdf",
+      "officialUrl": "https://www.pref.ehime.jp/uploaded/attachment/194556.pdf",
+      "retrievedAt": "2026-12-07T20:06:57.015Z",
+      "sha256": "66813fb946869827300047e855f04b80f23918e3c49a998a8bd9f0b6e1824987",
+      "issuer": "愛媛県選挙管理委員会",
+      "title": "第21回愛媛県知事選挙 開票結果（開票速報・確定）",
+      "sourceType": "official-result",
+      "publishedAt": "2026-11-16",
+      "electionCorrespondenceEvidence": "書類の見出しに「令和８年11月15日執行 愛媛県知事選挙」とあり、登録した選挙の投票日と一致する。公開日は、ファイルの更新日時（HTTP Last-Modified）の日本標準時の日付による。",
+      "usage": {
+        "status": "UNKNOWN",
+        "checkedAt": "2026-12-08",
+        "checkedTarget": "https://www.pref.ehime.jp/page/14959.html（リンク・著作権・免責事項等）",
+        "evidence": "掲載情報の著作権は県又はコンテンツ提供者にあり、私的使用のための複製や引用など著作権法上認められた場合を除き、無断で複製・転用できないと記載されている。この資料の再利用（ローカル検証での表示、公開）を個別に許諾する記載は確認できなかったため、利用条件は未確認とする。人による確認が必要。"
+      },
+      "adoptionDecision": "EXCLUDED",
+      "adoptionReason": "利用条件が未確認のため正式採用せず、候補として管理する。人が利用条件を確認した後に、採用を判断する。"
+    },
+    {
+      "sourceId": "ehime-2026-turnout",
+      "role": "TURNOUT",
+      "format": "pdf",
+      "file": "ehime-gov-2026-turnout.pdf",
+      "officialUrl": "https://www.pref.ehime.jp/uploaded/attachment/194552.pdf",
+      "retrievedAt": "2026-12-07T20:06:57.015Z",
+      "sha256": "5d719b764a8d0bf121f845285827330309ff0805d01037596667a1bd6b23c7dd",
+      "issuer": "愛媛県選挙管理委員会",
+      "title": "第21回愛媛県知事選挙 有権者数及び投票率等に関する調（確定）",
+      "sourceType": "official-result",
+      "publishedAt": "2026-11-15",
+      "electionCorrespondenceEvidence": "書類の見出しに「令和８年11月15日執行 愛媛県知事選挙」とあり、登録した選挙の投票日と一致する。公開日は、ファイルの更新日時（HTTP Last-Modified）の日本標準時の日付による。",
+      "usage": {
+        "status": "UNKNOWN",
+        "checkedAt": "2026-12-08",
+        "checkedTarget": "https://www.pref.ehime.jp/page/14959.html（リンク・著作権・免責事項等）",
+        "evidence": "掲載情報の著作権は県又はコンテンツ提供者にあり、私的使用のための複製や引用など著作権法上認められた場合を除き、無断で複製・転用できないと記載されている。この資料の再利用（ローカル検証での表示、公開）を個別に許諾する記載は確認できなかったため、利用条件は未確認とする。人による確認が必要。"
+      },
+      "adoptionDecision": "EXCLUDED",
+      "adoptionReason": "利用条件が未確認のため正式採用せず、候補として管理する。人が利用条件を確認した後に、採用を判断する。"
+    },
+    {
+      "sourceId": "ehime-2026-early-voting",
+      "role": "EARLY_VOTING",
+      "format": "pdf",
+      "file": "ehime-gov-2026-early-voting.pdf",
+      "officialUrl": "https://www.pref.ehime.jp/uploaded/attachment/194549.pdf",
+      "retrievedAt": "2026-12-07T20:06:57.015Z",
+      "sha256": "4be0dfdcd9156d688bd36b8987f97a8c83748b243324064f135f1ccdb72a5a09",
+      "issuer": "愛媛県選挙管理委員会",
+      "title": "令和8年11月15日執行愛媛県知事選挙における期日前投票の状況",
+      "sourceType": "official-result",
+      "publishedAt": "2026-11-15",
+      "electionCorrespondenceEvidence": "書類の見出しに「令和８年11月15日執行愛媛県知事選挙における期日前投票の状況」とあり、登録した選挙の投票日と一致する。公開日は、ファイルの更新日時（HTTP Last-Modified）の日本標準時の日付による。",
+      "usage": {
+        "status": "UNKNOWN",
+        "checkedAt": "2026-12-08",
+        "checkedTarget": "https://www.pref.ehime.jp/page/14959.html（リンク・著作権・免責事項等）",
+        "evidence": "掲載情報の著作権は県又はコンテンツ提供者にあり、私的使用のための複製や引用など著作権法上認められた場合を除き、無断で複製・転用できないと記載されている。この資料の再利用（ローカル検証での表示、公開）を個別に許諾する記載は確認できなかったため、利用条件は未確認とする。人による確認が必要。"
+      },
+      "adoptionDecision": "EXCLUDED",
+      "adoptionReason": "利用条件が未確認のため正式採用せず、候補として管理する。人が利用条件を確認した後に、採用を判断する。"
+    },
+    {
+      "sourceId": "ehime-2026-bulletin",
+      "role": "BULLETIN",
+      "format": "pdf",
+      "file": "ehime-gov-2026-bulletin.pdf",
+      "officialUrl": "https://www.pref.ehime.jp/uploaded/attachment/194809.pdf",
+      "retrievedAt": "2026-12-07T20:06:57.015Z",
+      "sha256": "173d8efe9029ab28c940ca61f3facd12e4d8150b83f911fa0c255321a8bab6f5",
+      "issuer": "愛媛県選挙管理委員会",
+      "title": "令和8年愛媛県知事選挙 選挙公報",
+      "sourceType": "election-bulletin",
+      "publishedAt": "2026-11-20",
+      "electionCorrespondenceEvidence": "見出しに「令和８年11月15日執行 愛媛県知事選挙 選挙公報」とあり、登録した選挙の投票日と一致する。公開日は、掲載ページ（選挙公報（前回分））の更新日による。",
+      "usage": {
+        "status": "UNKNOWN",
+        "checkedAt": "2026-12-08",
+        "checkedTarget": "https://www.pref.ehime.jp/page/14959.html（リンク・著作権・免責事項等）",
+        "evidence": "掲載情報の著作権は県又はコンテンツ提供者にあり、私的使用のための複製や引用など著作権法上認められた場合を除き、無断で複製・転用できないと記載されている。この選挙公報は、書面上「候補者から提出された原稿をそのまま印刷したもの」とされ、候補者が著作権を持つ可能性がある。再利用を個別に許諾する記載は確認できなかったため、利用条件は未確認とする。人による確認が必要。"
+      },
+      "adoptionDecision": "EXCLUDED",
+      "adoptionReason": "利用条件が未確認のため正式採用せず、候補として管理する。本文は画像のため、文字の抽出にはOCRと人による原本との照合も必要。"
+    }
+  ]
+}

@@ -136,6 +136,23 @@ describe("createWebViteConfig", () => {
     },
   );
 
+  // The local verification data (LOCAL_REAL: official election data exported below data/real)
+  // is read by the analyst build only. The visitor build, the dev server and the tests never read it.
+  it.each([undefined, "development", "production", "test", "unknown", "Analyst", " analyst", "TEST"])(
+    "resolves #local-election to the module without the local election data for mode %s",
+    (mode) => {
+      expect(aliasFor(createWebViteConfig(mode), "#local-election")).toBe(
+        path.resolve(webRoot, "src/app/public/localElectionExcluded.ts"),
+      );
+    },
+  );
+
+  it("resolves #local-election to the local election module only for mode analyst", () => {
+    expect(aliasFor(createWebViteConfig("analyst"), "#local-election")).toBe(
+      path.resolve(webRoot, "src/app/public/localElection.tsx"),
+    );
+  });
+
   it.each([
     {
       mode: undefined,

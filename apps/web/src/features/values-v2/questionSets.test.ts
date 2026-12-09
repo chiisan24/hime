@@ -202,6 +202,7 @@ const SOURCE_EXTENSIONS = [".ts", ".tsx"] as const;
 const ALIASES: Readonly<Record<string, readonly string[]>> = {
   "#app-routes": ["src/app/visitor/routes.tsx", "src/app/analyst/routes.tsx"],
   "#past-election": ["src/app/public/pastElection.tsx", "src/app/public/pastElectionExcluded.ts"],
+  "#local-election": ["src/app/public/localElection.tsx", "src/app/public/localElectionExcluded.ts"],
 };
 
 function isFile(candidate: string): boolean {

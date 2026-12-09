@@ -9,7 +9,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
     "paths": {
-      "#past-election": ["./src/app/public/pastElection.tsx"]
+      "#past-election": ["./src/app/public/pastElection.tsx"],
+      "#local-election": ["./src/app/public/localElection.tsx"]
     },
     "tsBuildInfoFile": "../../node_modules/.cache/web.tsbuildinfo"
   },

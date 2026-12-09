@@ -1,5 +1,7 @@
+import { LOCAL_ELECTION } from "#local-election";
 import { PAST_ELECTION } from "#past-election";
 
+import type { LocalElection } from "../app/public/localElectionTypes.js";
 import type { PastElection } from "../app/public/pastElectionTypes.js";
 import { ELECTION_DATA_SOURCE, type ElectionDataSource } from "../data/electionDataSource.js";
 import { ELECTION_MOCK_DATA } from "../data/mock/electionMockData.js";
@@ -14,6 +16,10 @@ import type { CandidateSummary } from "../data/types.js";
  *               すべてのページが「表示できる」ページになる。
  *               利用者向けのビルドには過去の選挙が含まれない（PAST_ELECTION が null）ため、
  *               設定が PAST_REAL でもモックデータを使う。
+ * - LOCAL_REAL: ローカル検証用の実データ（公式資料から取り込んだ選挙）。#local-election（vite.config.ts）からだけ
+ *               読み込む。すべてのページが「表示できる」ページになる。分析者モードのビルドだけが実データを含む。
+ *               利用者向けのビルドとテストには含まれない（LOCAL_ELECTION が null）ため、設定が LOCAL_REAL でも
+ *               モックデータを使う。
  * 各ページとホームのカードは、表示できるかどうか（モックデータ表示か、開発中の空状態か）をここで判定する。
  * ナビゲーションとホームの入口は、表示できるかどうかにかかわらず残す。
  * projectAvailableElectionDestinations は、入口を外す必要が出たときのために残している（今は画面から使っていない）。
@@ -29,8 +35,19 @@ export function getActivePastElection(): PastElection | null {
   return ELECTION_DATA_SOURCE === "PAST_REAL" ? PAST_ELECTION : null;
 }
 
-/** 実際に表示に使うデータの種類（このビルドで使えない PAST_REAL は MOCK になる） */
+/**
+ * 表示するローカル検証用の実データ（画面と表示データ）。設定が LOCAL_REAL で、このビルドに実データの画面が
+ * 含まれるとき（分析者モードのビルド）だけ返す。それ以外は null で、選挙関連ページはほかのデータで表示する。
+ */
+export function getActiveLocalElection(): LocalElection | null {
+  return ELECTION_DATA_SOURCE === "LOCAL_REAL" ? LOCAL_ELECTION : null;
+}
+
+/** 実際に表示に使うデータの種類（このビルドで使えない PAST_REAL・LOCAL_REAL は MOCK になる） */
 export function getElectionDataSource(): ElectionDataSource {
+  if (getActiveLocalElection() !== null) {
+    return "LOCAL_REAL";
+  }
   return getActivePastElection() === null ? "MOCK" : "PAST_REAL";
 }
 
@@ -40,7 +57,7 @@ export function getMockElectionData(): ElectionMockData {
 
 /** そのページに表示するデータが、いま選んでいるデータの種類で提供されているか */
 export function isElectionPageAvailable(page: ElectionPageId): boolean {
-  if (getElectionDataSource() === "PAST_REAL") {
+  if (getElectionDataSource() !== "MOCK") {
     return true;
   }
 
@@ -102,6 +119,11 @@ export function projectAvailableElectionDestinations<T extends Readonly<{ to: st
 
 /** いま選んでいるデータの種類で表示する候補者 */
 export function listActiveCandidates(): readonly CandidateSummary[] {
+  const localElection = getActiveLocalElection();
+  if (localElection !== null) {
+    return localElection.candidates;
+  }
+
   const pastElection = getActivePastElection();
   if (pastElection !== null) {
     return pastElection.candidates;

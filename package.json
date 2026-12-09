@@ -30,7 +30,9 @@
     "bedrock:smoke": "npm run bedrock:smoke --workspace @ehime-vote-navigator/api",
     "bedrock:draft-check": "npm run bedrock:draft-check --workspace @ehime-vote-navigator/api --",
     "analysis": "npm run analysis --workspace @ehime-vote-navigator/api --",
-    "regional-values": "npm run regional-values --workspace @ehime-vote-navigator/api --"
+    "regional-values": "npm run regional-values --workspace @ehime-vote-navigator/api --",
+    "election-real": "npm run election-real --workspace @ehime-vote-navigator/api --",
+    "ocr-vision": "npm run ocr-vision --workspace @ehime-vote-navigator/api --"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.4",

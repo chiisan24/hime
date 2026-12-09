@@ -59,6 +59,26 @@ function pastElectionEntryPath(mode: unknown): string {
   );
 }
 
+/**
+ * ローカル検証用の実データ（data/electionDataSource.ts の "LOCAL_REAL"）の画面と読み込み（#local-election）の実体。
+ * 実データを読み込むのは、分析者モード（analyst）だけにする。
+ * 利用者向けのビルドと開発サーバー（production・development・その他のモード）と、Vitest（test）は、
+ * 実データを含まない差し替え（LOCAL_ELECTION が null）を使う。
+ * テストは、実データのファイルの有無に左右されないようにするため、差し替えのほうを使う。
+ * 公式資料から取り込んだ実データ（data/real は Git 管理外）を、公開成果物に入れない
+ * （scripts/build-boundary.mjs で確認する）。
+ * 型の確認（tsc）は、tsconfig の paths で localElection.tsx を見る。どちらの実体も同じ型で書き出す。
+ */
+function localElectionEntryPath(mode: unknown): string {
+  return path.resolve(
+    WEB_ROOT,
+    "src",
+    "app",
+    "public",
+    mode === "analyst" ? "localElection.tsx" : "localElectionExcluded.ts",
+  );
+}
+
 function buildMarkerPlugin(target: BuildTarget): Plugin {
   return {
     name: "web-build-marker",
@@ -116,6 +136,7 @@ export function createWebViteConfig(mode: unknown): UserConfig {
       alias: {
         "#app-routes": routeEntryPath(target),
         "#past-election": pastElectionEntryPath(mode),
+        "#local-election": localElectionEntryPath(mode),
       },
     },
     build: {
