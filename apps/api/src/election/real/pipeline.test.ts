@@ -19,6 +19,7 @@ import { ApprovalFileSchema } from "./approvals.js";
 import { buildElectionRealExport } from "./buildExport.js";
 import { runElectionRealCli } from "./cli.js";
 import { ElectionRealExportSchema } from "./exportSchema.js";
+import { ManualElectionSchema } from "./manualEntries.js";
 import { createManifestStore } from "./manifestStore.js";
 import { MaterialPlanSchema, type MaterialPlan } from "./plan.js";
 import { registerMaterials } from "./register.js";
@@ -325,6 +326,93 @@ describe("build", () => {
     expect(file?.findings.map((finding) => finding.code)).toContain("TURNOUT_INCONSISTENT");
     expect(file?.facts.some((fact) => fact.kind === "turnout-percent")).toBe(false);
     expect(file?.facts.some((fact) => fact.kind === "candidate-votes")).toBe(true);
+  });
+});
+
+describe("build with values entered on the local election admin screen", () => {
+  const MANUAL = ManualElectionSchema.parse({
+    electionId: "test-election-2026",
+    enteredAt: "2026-12-09T00:00:00.000Z",
+    entries: [
+      { candidateId: null, kind: "turnout-percent", note: null, sourceId: "manual-1", valueDate: null, valueNumber: 55.5 },
+      { candidateId: "test-b", kind: "candidate-votes", note: null, sourceId: "manual-1", valueDate: null, valueNumber: 2200 },
+    ],
+    sources: [
+      {
+        issuer: "テスト用の発行者",
+        officialUrl: "https://example.go.jp/manual",
+        publishedAt: "2099-11-16",
+        role: "TURNOUT",
+        sourceId: "manual-1",
+        sourceType: "official-result",
+        title: "テスト用の手入力の出典",
+      },
+    ],
+  });
+
+  it("shows a manual value first, keeps it unapproved and notes where it differs from a document", async () => {
+    const plan = planFor("UNKNOWN", "EXCLUDED");
+    await register(plan);
+
+    const outcome = await buildElectionRealExport({ extractor: fakeExtractor, manual: MANUAL, now: NOW, plan, realDataRoot, registry });
+
+    expect(outcome.ok).toBe(true);
+    const file = outcome.ok ? outcome.value.export : undefined;
+    expect(file?.facts.find((fact) => fact.kind === "turnout-percent")).toMatchObject({
+      factId: "manual-1.turnout-percent",
+      locator: { kind: "manual-entry" },
+      review: { status: "PENDING" },
+      valueText: "55.50%",
+    });
+    expect(file?.materials.at(-1)).toMatchObject({ sourceId: "manual-1", textLayer: "MANUAL", usage: { status: "UNKNOWN" } });
+    expect(file?.materials).toHaveLength(6);
+    // Only the turnout differs (70.02% in the document); the candidate votes agree.
+    expect(file?.findings.map((finding) => finding.code)).toEqual(["MANUAL_ENTRY_DIFFERS.turnout-percent"]);
+    expect(file?.counts.facts).toBe(file?.facts.length);
+  });
+
+  it("keeps an approved document value first and never approves the manual value", async () => {
+    const confirmed = planFor("CONFIRMED", "ADOPTED");
+    await register(confirmed);
+    const documentTurnout = (await build(confirmed)).export.facts.find((fact) => fact.kind === "turnout-percent");
+    await mkdir(join(realDataRoot, "election"), { recursive: true });
+    await writeFile(
+      join(realDataRoot, "election", "approvals.json"),
+      JSON.stringify({
+        approvals: [
+          { factId: documentTurnout?.factId, reviewedAt: "2026-12-09T01:00:00Z", reviewerId: "tester-1", status: "APPROVED" },
+          { factId: "manual-1.turnout-percent", reviewedAt: "2026-12-09T01:00:00Z", reviewerId: "tester-1", status: "APPROVED" },
+        ],
+        schemaVersion: 1,
+      }),
+    );
+
+    const outcome = await buildElectionRealExport({ extractor: fakeExtractor, manual: MANUAL, now: NOW, plan: confirmed, realDataRoot, registry });
+
+    const turnouts = outcome.ok ? outcome.value.export.facts.filter((fact) => fact.kind === "turnout-percent") : [];
+    expect(turnouts.map((fact) => [fact.factId, fact.review.status, fact.review.blockedBy])).toEqual([
+      [documentTurnout?.factId, "APPROVED", null],
+      ["manual-1.turnout-percent", "PENDING", "USAGE_NOT_CONFIRMED"],
+    ]);
+    expect(outcome.ok && outcome.value.export.findings.map((finding) => finding.code)).toContain(
+      "MANUAL_ENTRY_NOT_SHOWN.turnout-percent",
+    );
+  });
+
+  it("uses the manual values only for their own election", async () => {
+    const plan = planFor("UNKNOWN", "EXCLUDED");
+    await register(plan);
+
+    const outcome = await buildElectionRealExport({
+      extractor: fakeExtractor,
+      manual: { ...MANUAL, electionId: "another-election" },
+      now: NOW,
+      plan,
+      realDataRoot,
+      registry,
+    });
+
+    expect(outcome.ok && outcome.value.export.materials.some((material) => material.sourceId === "manual-1")).toBe(false);
   });
 });
 

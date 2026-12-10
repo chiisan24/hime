@@ -31,6 +31,8 @@ const EXISTING_ANALYST_ROUTE_PATHS = [
   "/analyst/evaluation",
   "/analyst/p0",
   "/analyst/aws",
+  "/analyst/election-admin",
+  "/analyst/local-check",
 ] as const;
 
 const REMAINING_PUBLIC_ROUTE_PATHS = [

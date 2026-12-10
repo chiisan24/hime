@@ -31,13 +31,16 @@ export const ExportFactReviewSchema = z
   })
   .strict();
 
+/** A value a person entered on the local election admin screen (manualEntries.ts); it has no place in a document. */
+export const ManualEntryLocatorSchema = z.object({ kind: z.literal("manual-entry") }).strict();
+
 export const ExportFactSchema = z
   .object({
     candidateId: NonEmptyStringSchema.nullable(),
     checks: z.array(NonEmptyStringSchema).min(1),
     factId: NonEmptyStringSchema,
     kind: z.enum(ELECTION_FACT_KINDS),
-    locator: LocatorSchema,
+    locator: z.union([LocatorSchema, ManualEntryLocatorSchema]),
     note: NonEmptyStringSchema.nullable(),
     quote: NonEmptyStringSchema,
     review: ExportFactReviewSchema,
@@ -50,7 +53,8 @@ export const ExportFactSchema = z
   })
   .strict();
 
-export const TEXT_LAYERS = ["TEXT", "HEADER_ONLY", "NONE", "HTML_TEXT"] as const;
+/** MANUAL: a source entered on the local election admin screen; no document text was read. */
+export const TEXT_LAYERS = ["TEXT", "HEADER_ONLY", "NONE", "HTML_TEXT", "MANUAL"] as const;
 
 export const ExportMaterialSchema = z
   .object({
@@ -159,4 +163,7 @@ export const ElectionRealExportSchema = z
 
 export type ExportFact = z.infer<typeof ExportFactSchema>;
 export type ExportMaterial = z.infer<typeof ExportMaterialSchema>;
+/** The unbranded shapes, for values that the export schema validates before they are written. */
+export type ExportFactInput = z.input<typeof ExportFactSchema>;
+export type ExportMaterialInput = z.input<typeof ExportMaterialSchema>;
 export type ElectionRealExport = z.infer<typeof ElectionRealExportSchema>;

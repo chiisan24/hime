@@ -68,7 +68,12 @@ describe.skipIf(EXPORT_TEXT === undefined)("実データの書き出しファイ
       view.unmount();
     }
 
-    for (const fact of data.facts.filter((entry) => entry.kind !== "bulletin-notice")) {
+    // 画面に出るのは、項目ごとの最初の値（手入力の値があれば、その値が公式資料の値より先に並ぶ）
+    const firstOfItem = data.facts.filter(
+      (entry, index) =>
+        data.facts.findIndex((other) => other.kind === entry.kind && other.candidateId === entry.candidateId) === index,
+    );
+    for (const fact of firstOfItem.filter((entry) => entry.kind !== "bulletin-notice")) {
       const element = shown.get(fact.factId);
       expect(element, `${fact.factId} が画面に出ていません`).toBeDefined();
       expect(element?.getAttribute("data-review-status")).toBe(fact.review.status);

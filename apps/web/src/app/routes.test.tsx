@@ -60,6 +60,8 @@ const EXISTING_ANALYST_ROUTE_CASES = [
   { path: "/analyst/evaluation", heading: "評価" },
   { path: "/analyst/p0", heading: "P0完成判定" },
   { path: "/analyst/aws", heading: "AWS診断" },
+  { path: "/analyst/election-admin", heading: "選挙情報の更新" },
+  { path: "/analyst/local-check", heading: "ローカル確認画面" },
 ] as const;
 
 const PUBLIC_HOME_LINK_CASES = [
@@ -91,6 +93,7 @@ const ANALYST_HOME_LINK_HREFS = [
   "/analyst/evaluation",
   "/analyst/p0",
   "/analyst/aws",
+  "/analyst/election-admin",
 ] as const;
 
 const VISITOR_NAVIGATION: readonly NavigationItem[] = [

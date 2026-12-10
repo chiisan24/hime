@@ -33,6 +33,8 @@ import {
   VenuePage,
 } from "../public/pages.js";
 import { VISITOR_ROUTE_CONTRACTS } from "../visitor/routeContracts.js";
+import { AnalystElectionAdminPage } from "./electionAdmin/ElectionAdminPage.js";
+import { AnalystLocalCheckPage } from "./electionAdmin/LocalCheckPage.js";
 import { ANALYST_NAV_ITEMS } from "./navigationItems.js";
 import * as analystPages from "./pages.js";
 import {
@@ -99,6 +101,8 @@ const PAGE_BY_CONTRACT_PATH = {
   "/analyst/evaluation": analystPages.AnalystEvaluationPage,
   "/analyst/p0": analystPages.AnalystP0Page,
   "/analyst/aws": analystPages.AnalystAwsPage,
+  "/analyst/election-admin": AnalystElectionAdminPage,
+  "/analyst/local-check": AnalystLocalCheckPage,
 } as const satisfies Readonly<Record<RoutedContract["path"], ComponentType>>;
 
 const PAGE_BY_PATH: ReadonlyMap<string, ComponentType> = new Map<string, ComponentType>(
@@ -118,9 +122,12 @@ const EXISTING_ANALYST_PAGE_EXPORTS = [
   "AnalystAwsPage",
 ] as const satisfies readonly (keyof typeof analystPages)[];
 
-const ANALYST_PAGE_COMPONENTS: ReadonlySet<unknown> = new Set<unknown>(
-  EXISTING_ANALYST_PAGE_EXPORTS.map((name) => analystPages[name]),
-);
+const ANALYST_PAGE_COMPONENTS: ReadonlySet<unknown> = new Set<unknown>([
+  ...EXISTING_ANALYST_PAGE_EXPORTS.map((name) => analystPages[name]),
+  // ローカル専用の選挙情報の更新と確認画面（src/app/analyst/electionAdmin/）
+  AnalystElectionAdminPage,
+  AnalystLocalCheckPage,
+]);
 
 const ROUTED_CONTRACTS: readonly RoutedContract[] = ANALYST_ROUTE_CONTRACTS.filter(
   (contract): contract is RoutedContract => contract.kind !== "WILDCARD",

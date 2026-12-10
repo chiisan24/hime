@@ -32,7 +32,9 @@ export type RealFactKind = (typeof REAL_FACT_KINDS)[number];
 
 export type RealFactLocator =
   | Readonly<{ kind: "pdf-page"; page: number }>
-  | Readonly<{ kind: "text-lines"; startLine: number; endLine: number }>;
+  | Readonly<{ kind: "text-lines"; startLine: number; endLine: number }>
+  /** 分析者モードの「選挙情報の更新」画面で人が手入力した値（資料の中の位置はない） */
+  | Readonly<{ kind: "manual-entry" }>;
 
 export type RealFact = Readonly<{
   candidateId: string | null;
@@ -70,7 +72,8 @@ export type RealMaterial = Readonly<{
   role: RealMaterialRole;
   sha256: string;
   sourceId: string;
-  textLayer: "TEXT" | "HEADER_ONLY" | "NONE" | "HTML_TEXT";
+  /** MANUAL: 「選挙情報の更新」画面で手入力した出典（資料の文字は読み取っていない） */
+  textLayer: "TEXT" | "HEADER_ONLY" | "NONE" | "HTML_TEXT" | "MANUAL";
   title: string;
   usage: Readonly<{
     checkedAt: string;

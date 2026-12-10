@@ -28,7 +28,7 @@ type UnknownRecord = Readonly<Record<string, unknown>>;
 const REVIEW_STATUSES: readonly RealReviewStatus[] = ["PENDING", "APPROVED", "REJECTED"];
 const USAGE_STATUSES = ["CONFIRMED", "UNKNOWN", "RESTRICTED"] as const;
 const ADOPTION_DECISIONS = ["ADOPTED", "EXCLUDED"] as const;
-const TEXT_LAYERS = ["TEXT", "HEADER_ONLY", "NONE", "HTML_TEXT"] as const;
+const TEXT_LAYERS = ["TEXT", "HEADER_ONLY", "NONE", "HTML_TEXT", "MANUAL"] as const;
 const BLOCKED_BY = ["USAGE_NOT_CONFIRMED", "NOT_ADOPTED"] as const;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -122,7 +122,10 @@ function readLocator(reader: Reader, owner: UnknownRecord, path: string): RealFa
       endLine: reader.count(locator, "endLine", here),
     };
   }
-  reader.errors.push(`${here}.kind: pdf-page / text-lines のどちらかが必要です`);
+  if (locator["kind"] === "manual-entry") {
+    return { kind: "manual-entry" };
+  }
+  reader.errors.push(`${here}.kind: pdf-page / text-lines / manual-entry のどれかが必要です`);
   return { kind: "pdf-page", page: 0 };
 }
 

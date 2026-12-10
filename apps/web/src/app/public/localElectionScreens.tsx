@@ -90,6 +90,9 @@ function displayValue(fact: RealFact): string {
 }
 
 function locatorLabel(locator: RealFactLocator): string {
+  if (locator.kind === "manual-entry") {
+    return "選挙情報の更新画面で手入力（原本との照合は未実施）";
+  }
   return locator.kind === "pdf-page"
     ? `PDF ${locator.page}ページ`
     : `ページ本文 ${locator.startLine}行目${locator.endLine === locator.startLine ? "" : `〜${locator.endLine}行目`}`;
@@ -167,6 +170,9 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
   const materialsById = new Map(data.materials.map((material) => [material.sourceId, material] as const));
   const candidates = data.candidates.map(({ candidateId, name }) => ({ candidateId, name }));
   const electionDateLabel = formatJapaneseDate(data.election.electionDate);
+  // 手入力の値（選挙情報の更新画面で入力したもの）と、公式資料から読み取った値を、画面の文言でも区別する
+  const hasManual = data.materials.some((material) => material.textLayer === "MANUAL");
+  const hasDocuments = data.materials.some((material) => material.textLayer !== "MANUAL");
 
   const factOf = (kind: RealFactKind, candidateId: string | null = null): RealFact | undefined =>
     data.facts.find((fact) => fact.kind === kind && fact.candidateId === candidateId);
@@ -178,9 +184,21 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
     return (
       <span>
         {material.title}（{material.issuer}）
+        {material.textLayer === "MANUAL" ? (
+          <span className="ml-1 font-bold">手入力の出典（公式資料からの読み取りではありません）</span>
+        ) : null}
         <span className="block break-all text-xs text-ink-soft">{material.officialUrl}</span>
       </span>
     );
+  }
+
+  /** 手入力の値があるときだけ出す説明 */
+  function ManualLegend() {
+    return hasManual ? (
+      <p className="text-sm text-ink-soft" data-manual-legend="true">
+        「手入力」と表示した値は、選挙情報の更新画面で入力した値です。公式資料から読み取った値ではありません。
+      </p>
+    ) : null;
   }
 
   /** 値、承認の状態、利用条件の状態と、根拠（出典・該当箇所・原文）を開いて確認できる表示 */
@@ -194,6 +212,11 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
       <div className="flex flex-col gap-1" data-fact-id={fact.factId} data-review-status={fact.review.status}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold">{displayValue(fact)}</span>
+          {fact.locator.kind === "manual-entry" ? (
+            <span data-manual-value="true">
+              <Badge tone="primary">手入力</Badge>
+            </span>
+          ) : null}
           <Badge>{reviewLabel(fact)}</Badge>
           {usageStatus === "CONFIRMED" ? null : <Badge>{USAGE_LABELS[usageStatus]}</Badge>}
         </div>
@@ -213,7 +236,7 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
               <dd className="inline">{locatorLabel(fact.locator)}</dd>
             </div>
             <div>
-              <dt className="inline font-bold">資料の原文：</dt>
+              <dt className="inline font-bold">{fact.locator.kind === "manual-entry" ? "入力した値：" : "資料の原文："}</dt>
               <dd className="inline break-words">「{fact.quote}」</dd>
             </div>
             <div>
@@ -243,12 +266,24 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
 
   function ApprovalSummary() {
     return (
-      <p className="text-sm text-ink-soft" data-approval-summary="true">
-        取り込んだ事実 {data.counts.facts} 件のうち、承認済み {data.counts.approvedFacts} 件、未承認{" "}
-        {data.counts.pendingFacts} 件。承認がすむまでは、正式な情報として扱いません。
-      </p>
+      <>
+        <p className="text-sm text-ink-soft" data-approval-summary="true">
+          取り込んだ事実 {data.counts.facts} 件のうち、承認済み {data.counts.approvedFacts} 件、未承認{" "}
+          {data.counts.pendingFacts} 件。承認がすむまでは、正式な情報として扱いません。
+        </p>
+        <ManualLegend />
+      </>
     );
   }
+
+  const SOURCE_DESCRIPTION = !hasManual
+    ? "愛媛県選挙管理委員会が公表した資料から取り込んだ、ローカル検証用の実データです。"
+    : hasDocuments
+      ? "公式資料から取り込んだ値と、選挙情報の更新画面で手入力した値（「手入力」と表示）を含む、ローカル検証用のデータです。"
+      : "選挙情報の更新画面で手入力した値（公式資料からの読み取りではありません）による、ローカル検証用のデータです。";
+  const ORDER_NOTE = hasDocuments
+    ? "並び順について：公式資料（開票結果表の見出し）に記載された並びのまま表示しています。得票数の順ではなく、優劣を表すものではありません。"
+    : "並び順について：登録した並びのまま表示しています。得票数の順ではなく、優劣を表すものではありません。";
 
   const POLICY_NOT_READY_BODY = (
     <p>
@@ -327,7 +362,7 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
     return (
       <div className="flex flex-col gap-5">
         <PageIntro
-          description={`${data.election.name}の日程と実績です。愛媛県選挙管理委員会が公表した資料から取り込んだ、ローカル検証用の実データです。`}
+          description={`${data.election.name}の日程と実績です。${SOURCE_DESCRIPTION}`}
           title="選挙日程"
         />
 
@@ -340,7 +375,7 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
           </div>
         </SectionCard>
 
-        <SectionCard title="日程（県選挙の日程表）">
+        <SectionCard title={hasDocuments ? "日程（県選挙の日程表）" : "日程"}>
           <InfoList items={[factItem("announcement-date"), factItem("election-date"), factItem("term-end-date")]} />
         </SectionCard>
 
@@ -389,9 +424,8 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
           title="候補者一覧"
         />
 
-        <NoticeBar>
-          並び順について：公式資料（開票結果表の見出し）に記載された並びのまま表示しています。得票数の順ではなく、優劣を表すものではありません。
-        </NoticeBar>
+        <NoticeBar>{ORDER_NOTE}</NoticeBar>
+        <ManualLegend />
 
         <StatusPanel className="" statusCode="NOT_READY" title="政策資料は表示できません">
           {POLICY_NOT_READY_BODY}
@@ -448,8 +482,9 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
     );
   }
 
-  function LocalCandidateDetailPage() {
-    const { candidateId } = useParams<{ candidateId: string }>();
+  function LocalCandidateDetailPage({ candidateId: givenCandidateId }: Readonly<{ candidateId?: string }>) {
+    const params = useParams<{ candidateId: string }>();
+    const candidateId = givenCandidateId ?? params.candidateId;
     const candidate = data.candidates.find((entry) => entry.candidateId === candidateId);
     const name = candidate?.name ?? MISSING_VALUE;
     const bulletin = data.materials.find((material) => material.role === "BULLETIN");
@@ -559,7 +594,11 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
           </ul>
         </StatusPanel>
 
-        <NoticeBar>並び順について：公式資料に記載された並びのまま表示しています。優劣を表すものではありません。</NoticeBar>
+        <NoticeBar>
+          {hasDocuments
+            ? "並び順について：公式資料に記載された並びのまま表示しています。優劣を表すものではありません。"
+            : "並び順について：登録した並びのまま表示しています。優劣を表すものではありません。"}
+        </NoticeBar>
 
         <div className="grid items-stretch gap-5 md:grid-cols-2">
           {data.candidates.map((candidate) => {
@@ -601,6 +640,7 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
           <h3 className="min-w-0 text-base font-black text-primary-dark sm:text-lg" id={headingId}>
             {material.title}
           </h3>
+          {material.textLayer === "MANUAL" ? <Badge tone="primary">手入力の出典</Badge> : null}
           <Badge>{USAGE_LABELS[material.usage.status]}</Badge>
           <Badge>{material.adoptionDecision === "ADOPTED" ? "正式採用" : "候補として管理"}</Badge>
         </div>
@@ -608,9 +648,12 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
           <InfoList
             items={[
               { label: "発行元", value: material.issuer },
-              { label: "公式URL", value: <span className="break-all">{material.officialUrl}</span> },
+              {
+                label: material.textLayer === "MANUAL" ? "出典のURL（手入力）" : "公式URL",
+                value: <span className="break-all">{material.officialUrl}</span>,
+              },
               { label: "公表日", value: formatJapaneseDate(material.publishedAt) },
-              { label: "取得日", value: formatJapaneseDate(material.retrievedAt) },
+              { label: material.textLayer === "MANUAL" ? "入力日" : "取得日", value: formatJapaneseDate(material.retrievedAt) },
               { label: "利用条件の確認", value: `${material.usage.evidence}（確認日 ${formatJapaneseDate(material.usage.checkedAt)}）` },
               { label: "採用の理由", value: material.adoptionReason },
               {
@@ -618,9 +661,14 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
                 value:
                   material.textLayer === "HEADER_ONLY"
                     ? "本文は画像で、文字を読み取れていません（OCRと人の照合が必要）"
-                    : "ページの文字から抽出しました",
+                    : material.textLayer === "MANUAL"
+                      ? "資料の文字は読み取っていません（選挙情報の更新画面で手入力した値です）"
+                      : "ページの文字から抽出しました",
               },
-              { label: "原本の識別値（SHA-256）", value: <code className="break-all text-xs">{material.sha256}</code> },
+              {
+                label: material.textLayer === "MANUAL" ? "入力内容の識別値" : "原本の識別値（SHA-256）",
+                value: <code className="break-all text-xs">{material.sha256}</code>,
+              },
             ]}
           />
         </div>
@@ -632,7 +680,11 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
     return (
       <div className="flex flex-col gap-5">
         <PageIntro
-          description="ローカル検証用に、取り込んだ公式資料と、事実ごとの承認の状況を確認する画面です。投票所の案内ではありません。"
+          description={
+            hasManual
+              ? "ローカル検証用に、取り込んだ公式資料と手入力の出典、事実ごとの承認の状況を確認する画面です。投票所の案内ではありません。"
+              : "ローカル検証用に、取り込んだ公式資料と、事実ごとの承認の状況を確認する画面です。投票所の案内ではありません。"
+          }
           title="会場閲覧"
         />
 
@@ -663,7 +715,7 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
 
         <section aria-labelledby="materials-heading" className="flex flex-col gap-4">
           <h2 className="text-lg font-bold text-primary-dark sm:text-xl" id="materials-heading">
-            取り込んだ公式資料
+            {hasManual ? "取り込んだ公式資料と、手入力の出典" : "取り込んだ公式資料"}
           </h2>
           {data.materials.map((material) => (
             <MaterialCard key={material.sourceId} material={material} />
@@ -685,7 +737,11 @@ export function createLocalElection(data: ElectionRealData): LocalElection {
     VenuePage: LocalVenuePage,
     shell: {
       notice: "ローカル検証用の実データです。公開版には含まれません。未承認の項目を含みます",
-      realAiDataKindLabel: "公式資料の実データ・ローカル検証",
+      realAiDataKindLabel: !hasManual
+        ? "公式資料の実データ・ローカル検証"
+        : hasDocuments
+          ? "公式資料と手入力の実データ・ローカル検証"
+          : "手入力の実データ・ローカル検証",
       footerTarget: `対象: ${data.election.name}`,
     },
   };

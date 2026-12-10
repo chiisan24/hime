@@ -49,6 +49,14 @@ const LOCAL_ELECTION_MODULES = Object.freeze([
   "src/app/public/localElectionScreens.tsx",
   "src/data/local/electionRealParse.ts",
   "src/data/local/electionRealTypes.ts",
+  // The local election admin screen, its client of the local update API (npm run election-admin),
+  // its file import, and the local check screen that renders the local election data.
+  "src/app/analyst/electionAdmin/ElectionAdminPage.tsx",
+  "src/app/analyst/electionAdmin/adminApi.ts",
+  "src/app/analyst/electionAdmin/adminForm.ts",
+  "src/app/analyst/electionAdmin/importFile.ts",
+  "src/app/analyst/electionAdmin/importTemplate.ts",
+  "src/app/analyst/electionAdmin/LocalCheckPage.tsx",
 ]);
 /**
  * Strings that only the local election modules carry. They hold no election data, so they are
@@ -58,6 +66,8 @@ const LOCAL_ELECTION_MARKER_TEXTS = Object.freeze([
   "ELECTION_REAL_LOCAL_EXPORT",
   "ローカル検証用の実データ",
   "election-real.json",
+  // The path of the local update API that the election admin screen calls.
+  "/api/v1/election-admin",
 ]);
 /** The local-only export of the official election data (Git ignored), relative to the repository root. */
 const LOCAL_ELECTION_EXPORT_PATH = Object.freeze(["data", "real", "election", "export", "election-real.json"]);
@@ -107,6 +117,9 @@ const EXISTING_ANALYST_ROUTE_PATHS = Object.freeze([
   "/analyst/evaluation",
   "/analyst/p0",
   "/analyst/aws",
+  // ローカル専用の選挙情報の更新と、その確認画面（Analyst Build だけ。Visitor Build には /analyst/* を入れない）
+  "/analyst/election-admin",
+  "/analyst/local-check",
 ]);
 
 const WILDCARD_ROUTE_PATH = "*";

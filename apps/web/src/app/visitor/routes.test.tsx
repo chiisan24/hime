@@ -34,6 +34,8 @@ const UNAVAILABLE_ROUTE_CASES = [
   "/analyst/evaluation",
   "/analyst/p0",
   "/analyst/aws",
+  "/analyst/election-admin",
+  "/analyst/local-check",
   "/analyst/not-defined",
   "/sources",
   "/not-a-p0-route",

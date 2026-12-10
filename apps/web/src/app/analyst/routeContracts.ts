@@ -55,6 +55,10 @@ export const ANALYST_ROUTE_CONTRACTS = [
   { path: "/analyst/evaluation", heading: "評価", kind: "ANALYST" },
   { path: "/analyst/p0", heading: "P0完成判定", kind: "ANALYST" },
   { path: "/analyst/aws", heading: "AWS診断", kind: "ANALYST" },
+  // ローカル専用の選挙情報の更新（data/real の選挙情報をローカルAPIで検証・保存し、LOCAL_REAL の表示用データを作り直す）
+  { path: "/analyst/election-admin", heading: "選挙情報の更新", kind: "ANALYST" },
+  // 保存した選挙情報を、選挙の画面（LOCAL_REAL）の形で確認する。electionDataSource.ts は書き換えない
+  { path: "/analyst/local-check", heading: "ローカル確認画面", kind: "ANALYST" },
   ANALYST_WILDCARD_CONTRACT,
 ] as const satisfies readonly AnalystRouteContract[];
 
