@@ -13,6 +13,7 @@
     }
   },
   "include": [
+    "api/**/*.ts",
     "apps/**/*.ts",
     "apps/**/*.tsx",
     "packages/**/*.ts",
