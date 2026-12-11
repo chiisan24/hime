@@ -94,10 +94,12 @@ describe("ValuesDiagnosisV2（地域価値観診断）", () => {
       "6つの考え方を比べたときの傾き（六角形の価値観レーダー。比べた相手に対する選び方で、順位や点数ではありません）",
       "地域課題ごとに、2つの考え方のどちらをどのくらい重視したか",
       "回答した問いと、スキップした問いの数",
+      // 2026-12-11: 結果画面から候補者一覧へ進み、架空の候補者の立場との類似点の目安を見られる（records/candidate-difference-design.md）
+      "結果画面から進むと、候補者一覧で、各候補者（デモ用の架空の人物）の立場との類似点の目安",
     ]);
     expect(screen.getByText(/六角形の価値観レーダーで、地域課題ごとにどちらに寄ったかを地域課題マップで振り返れます/u)).toBeInTheDocument();
     const notLearn = screen.getByRole("region", { name: "この診断でわからないこと" });
-    expect(notLearn).toHaveTextContent("投票先の提案や、候補者・政党との一致");
+    expect(notLearn).toHaveTextContent("投票先の提案や、候補者・政党の順位");
   });
 
   it("開始画面に、質問と6つの考え方が暫定で、中立性の点検前であることを出す", () => {

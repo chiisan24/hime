@@ -5,7 +5,8 @@ import type { DilemmaAnswer, DilemmaAnswers, UiDilemmaQuestion } from "./uiTypes
 
 /*
  * v2 の回答の状態管理。回答は React の state（ブラウザーのメモリー）にだけ持つ。
- * localStorage・URL・サーバー・AIには入れない。再読み込みすると消える。
+ * URL・サーバー・AIには入れない。再読み込みすると消える。この端末への保存は、利用者が結果画面で選んだときだけ
+ * savedResult.ts が行い、保存した結果を開くときは load で読み込む。
  * スキップは "SKIPPED" として記録し、中立（BALANCED）や0点には変換しない。
  * 正式には共同開発者の v2 の状態機械に置き換える。
  */
@@ -13,6 +14,7 @@ import type { DilemmaAnswer, DilemmaAnswers, UiDilemmaQuestion } from "./uiTypes
 type Action =
   | Readonly<{ type: "answer"; questionId: string; code: TradeoffCode }>
   | Readonly<{ type: "skip"; questionId: string }>
+  | Readonly<{ type: "load"; answers: DilemmaAnswers }>
   | Readonly<{ type: "reset" }>;
 
 const EMPTY: DilemmaAnswers = {};
@@ -24,6 +26,9 @@ function reducer(state: DilemmaAnswers, action: Action): DilemmaAnswers {
       return { ...state, [action.questionId]: action.code };
     case "skip":
       return { ...state, [action.questionId]: "SKIPPED" };
+    case "load":
+      // 保存した結果を開く。今の回答は、保存した回答で置き換える
+      return { ...action.answers };
     case "reset":
       return EMPTY;
   }
@@ -40,7 +45,10 @@ export function useDilemmaAnswers() {
   const reset = useCallback(() => {
     dispatch({ type: "reset" });
   }, []);
-  return { answers, answer, skip, reset } as const;
+  const load = useCallback((next: DilemmaAnswers) => {
+    dispatch({ type: "load", answers: next });
+  }, []);
+  return { answers, answer, skip, reset, load } as const;
 }
 
 export type DilemmaAnswerSummary = Readonly<{

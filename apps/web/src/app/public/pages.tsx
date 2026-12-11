@@ -38,6 +38,7 @@ import { Badge } from "../../shared/ui/Badge.js";
 import { HomeTile } from "../../shared/ui/HomeTile.js";
 import { InfoList, type InfoListItem } from "../../shared/ui/InfoList.js";
 import { NoticeBar } from "../../shared/ui/NoticeBar.js";
+import { CandidateDifferenceIntro, CandidateDifferenceSummary } from "./candidateDifference.js";
 import { SectionCard } from "../../shared/ui/SectionCard.js";
 import { SetouchiScene } from "../../shared/ui/SetouchiScene.js";
 import { AppLink } from "../navigation.js";
@@ -353,6 +354,8 @@ function MockCandidatesPage() {
       <ElectionDemoStatus showsMockData={provided} />
 
       {provided ? <NoticeBar>{MOCK_ORDER_NOTICE}</NoticeBar> : <ElectionNoDataPanel />}
+      {/* 診断の回答との類似点（架空の候補者の架空の立場と比べる。立場のデータがない選挙では何も出さない） */}
+      {provided ? <CandidateDifferenceIntro /> : null}
 
       <section aria-labelledby="mock-candidate-grid-heading">
         <h2
@@ -388,6 +391,7 @@ function MockCandidatesPage() {
                   <div className="mt-5">
                     <AiContent state={AI_SUMMARY_STATE} />
                   </div>
+                  <CandidateDifferenceSummary candidateId={candidate.candidateId} candidateName={candidate.name} />
                   <div className="mt-auto pt-6">
                     <AppLink
                       aria-label={`${candidate.name}の候補者詳細へ移動`}

@@ -3,12 +3,19 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { analyzeValueAxes } from "./axisAnalysis.js";
+import {
+  ResultBottomGuide,
+  SaveResultCard,
+  SavedResultQuestionFooter,
+  SavedResultStartNotice,
+} from "./components/SavedResultPanels.js";
 import { UI_VALUE_AXES } from "./demoDilemmas.js";
 import { DilemmaQuestionPage } from "./pages/DilemmaQuestionPage.js";
 import { DilemmaResultPage } from "./pages/DilemmaResultPage.js";
 import { DilemmaStartPage } from "./pages/DilemmaStartPage.js";
 import { PUBLIC_QUESTION_SET, QUESTION_SET_LABELS } from "./questionSets.js";
 import type { UiQuestionSet } from "./questionSets.js";
+import { sameAnswers, useSavedResult } from "./savedResult.js";
 import type { DilemmaAnswers, UiAxisAnalyzer, UiDilemmaQuestion, UiPolicyLinkRenderer, UiValueAxis } from "./uiTypes.js";
 import { useDilemmaAnswers } from "./useDilemmaAnswers.js";
 
@@ -22,7 +29,8 @@ export type UiResultExtraContext = Readonly<{
  * 地域価値観診断（v2）の流れ（開始 → 質問 → 結果）。
  * - v1（features/values）とは独立した部品。/values（正式な入口）と /values/v2（互換ルート）に、同じ画面として登録している
  *   （2026-11-30 の統合。records/values-diagnosis-integration.md）。v1 の画面はルートから外した（コードとテストは残す）。
- * - URL は変えず、画面の中の状態で切り替える。回答はこの部品の state にだけ持つ。
+ * - URL は変えず、画面の中の状態で切り替える。回答はこの部品の state にだけ持つ。enableSavedResult のときだけ、
+ *   利用者が結果画面で選ぶと、この端末に保存する（savedResult.ts）。開始画面から、保存した結果を開ける。
  * - 質問は質問セット（questionSets.ts）から取る。既定は公開の画面用の PUBLIC_QUESTION_SET（A5〜A7 の承認までは
  *   架空の DEMO）。未承認の下書き（DRAFT）は、テストとローカル専用のプレビューだけが渡す。
  * - 結果画面の価値観レーダーの値は analyzeAxes が回答から作る。既定の analyzeValueAxes（axisAnalysis.ts）は、
@@ -59,7 +67,22 @@ type ValuesDiagnosisV2Props = Readonly<{
    * 公開の画面は渡さない。渡さないと、何も足さない。
    */
   renderQuestionExtra?: ((question: UiDilemmaQuestion) => ReactNode) | undefined;
+  /**
+   * 結果画面の最後に出す、次に進む先。公開の画面（app/visitor・app/analyst の routes.tsx）は、候補者との類似点を見る案内
+   * （app/public/candidateDifference.tsx）を渡す。渡さないと、何も足さない。
+   */
+  renderResultNextStep?: ((context: UiResultExtraContext) => ReactNode) | undefined;
+  /** 回答を消したとき（最初からやり直す・診断をやめる）に呼ぶ。候補者の画面に渡した回答も、あわせて消すために使う */
+  onAnswersCleared?: (() => void) | undefined;
+  /**
+   * 結果をこの端末に保存する操作と、保存した結果の表示を出すか（savedResult.ts。Requirement 9 の基準4。初めは保存しない）。
+   * 公開の画面（app/visitor・app/analyst の routes.tsx）は true を渡す。渡さないと、保存の操作も、保存した結果の表示も出さない。
+   */
+  enableSavedResult?: boolean | undefined;
 }>;
+
+/** 結果画面の最後の欄（保存と、候補者との比較）。上の案内の「最後へ移動」の行き先 */
+const RESULT_BOTTOM_ID = "values-result-bottom";
 
 /** 架空データ・下書きの常時表示（v1 と同じ見た目。768px以上は共通ナビの下に固定） */
 function DataStatusBanner({ text }: Readonly<{ text: string }>) {
@@ -95,15 +118,21 @@ export function ValuesDiagnosisV2({
   renderPolicyLink,
   renderResultExtra,
   renderQuestionExtra,
+  renderResultNextStep,
+  onAnswersCleared,
+  enableSavedResult = false,
 }: ValuesDiagnosisV2Props) {
-  const { answers, answer, skip, reset } = useDilemmaAnswers();
+  const { answers, answer, skip, reset, load } = useDilemmaAnswers();
   const [step, setStep] = useState<Step>({ kind: "start" });
   const [hasMoved, setHasMoved] = useState(false);
   const { questions, status } = questionSet;
   const banner = QUESTION_SET_LABELS[status].banner;
   const total = questions.length;
+  const saved = useSavedResult(questionSet);
+  // 保存した結果と同じ回答なら、再読み込みしても失われないので、離れるときの確認を出さない
+  const unchangedFromSaved = enableSavedResult && saved.state === "USABLE" && sameAnswers(saved.answers, answers);
 
-  useLeaveGuard(Object.keys(answers).length > 0);
+  useLeaveGuard(Object.keys(answers).length > 0 && !unchangedFromSaved);
 
   const goTo = (next: Step) => {
     setHasMoved(true);
@@ -115,16 +144,28 @@ export function ValuesDiagnosisV2({
   let screen;
   if (step.kind === "start") {
     screen = (
-      <DilemmaStartPage
-        focusHeading={hasMoved}
-        onStart={() => goTo({ kind: "question", index: 0, editing: false })}
-        questions={questions}
-        setStatus={status}
-      />
+      <>
+        {enableSavedResult ? (
+          <SavedResultStartNotice
+            onOpen={(savedAnswers) => {
+              load(savedAnswers);
+              goTo({ kind: "result" });
+            }}
+            questionSet={questionSet}
+          />
+        ) : null}
+        <DilemmaStartPage
+          canSave={enableSavedResult}
+          focusHeading={hasMoved}
+          onStart={() => goTo({ kind: "question", index: 0, editing: false })}
+          questions={questions}
+          setStatus={status}
+        />
+      </>
     );
   } else if (step.kind === "question") {
     const question = questions[step.index];
-    screen =
+    const page =
       question === undefined ? null : (
         <DilemmaQuestionPage
           answer={answers[question.questionId]}
@@ -136,6 +177,7 @@ export function ValuesDiagnosisV2({
           }
           onQuit={() => {
             reset();
+            onAnswersCleared?.();
             goTo({ kind: "start" });
           }}
           onReturnToResult={step.editing ? () => goTo({ kind: "result" }) : undefined}
@@ -148,6 +190,12 @@ export function ValuesDiagnosisV2({
           total={total}
         />
       );
+    screen = (
+      <>
+        {page}
+        {enableSavedResult ? <SavedResultQuestionFooter questionSet={questionSet} /> : null}
+      </>
+    );
   } else {
     screen = (
       <DilemmaResultPage
@@ -157,6 +205,7 @@ export function ValuesDiagnosisV2({
         onEdit={(index) => goTo({ kind: "question", index, editing: true })}
         onRestart={() => {
           reset();
+          onAnswersCleared?.();
           goTo({ kind: "question", index: 0, editing: false });
         }}
         questions={questions}
@@ -164,14 +213,31 @@ export function ValuesDiagnosisV2({
         setStatus={status}
       />
     );
+    const nextStep = renderResultNextStep?.({ questionSet, answers });
     const extra = renderResultExtra?.({ questionSet, answers });
-    if (extra !== undefined && extra !== null) {
+    const hasNextStep = nextStep !== undefined && nextStep !== null;
+    const hasExtra = extra !== undefined && extra !== null;
+    const hasBottom = hasNextStep || enableSavedResult;
+    if (hasBottom || hasExtra) {
       screen = (
         <>
+          {hasBottom ? <ResultBottomGuide canCompare={hasNextStep} canSave={enableSavedResult} targetId={RESULT_BOTTOM_ID} /> : null}
           {screen}
-          <div className="mt-4 md:mt-6" data-result-extra="true">
-            {extra}
-          </div>
+          {hasBottom ? (
+            <div className="mt-4 flex scroll-mt-24 flex-col gap-4 outline-none md:mt-6" id={RESULT_BOTTOM_ID} tabIndex={-1}>
+              {enableSavedResult ? (
+                <div data-result-save="true">
+                  <SaveResultCard answers={answers} questionSet={questionSet} />
+                </div>
+              ) : null}
+              {hasNextStep ? <div data-result-next-step="true">{nextStep}</div> : null}
+            </div>
+          ) : null}
+          {hasExtra ? (
+            <div className="mt-4 md:mt-6" data-result-extra="true">
+              {extra}
+            </div>
+          ) : null}
         </>
       );
     }
