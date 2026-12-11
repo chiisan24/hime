@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareWithCandidate } from "../../features/candidate-difference/difference.js";
+import { compareWithCandidate, isNearRelation } from "../../features/candidate-difference/difference.js";
 import type { TradeoffCode } from "../../features/values/contractTypes.js";
 import { PUBLIC_QUESTION_SET } from "../../features/values-v2/questionSets.js";
 import type { DilemmaAnswers } from "../../features/values-v2/uiTypes.js";
@@ -30,7 +30,7 @@ function resultsFor(code: TradeoffCode) {
   return Object.fromEntries(
     CANDIDATE_IDS.map((candidateId) => {
       const result = compareWithCandidate(PUBLIC_QUESTION_SET.questions, sameAnswerEverywhere(code), DEMO_CANDIDATE_STANCES.stances[candidateId] ?? {});
-      return [candidateId, { percent: result.percent, opposite: result.items.filter((item) => item.relation === "OPPOSITE").length }];
+      return [candidateId, { percent: result.similarityPercent, near: result.items.filter((item) => isNearRelation(item.relation)).length }];
     }),
   );
 }
@@ -66,21 +66,25 @@ describe("候補者の立場（架空）のデータ", () => {
     expect(counts).toEqual(CANDIDATE_IDS.map(() => ({ STRONG: 3, LEAN: 4, BALANCED: 3, NOT_STATED: 2 })));
   });
 
-  it("すべての場面で「同程度」と答えた人には、3名とも同じ 25%（10場面の差の合計 10 ÷ 40）", () => {
+  it("すべての場面で「同程度」と答えた人には、3名とも同じ 75%（10場面の近さの合計 30 ÷ 40。近かった場面は 3）", () => {
     const results = resultsFor("BALANCED");
-    expect(Object.values(results).map((result) => result.percent)).toEqual([25, 25, 25]);
+    expect(Object.values(results)).toEqual([
+      { percent: 75, near: 3 },
+      { percent: 75, near: 3 },
+      { percent: 75, near: 3 },
+    ]);
   });
 
-  it("すべて「Aを強く重視」なら 45%・50%・60%、すべて「Bを強く重視」なら 55%・50%・40%（逆の場面は 3・4・5 と 4・3・2）", () => {
+  it("すべて「Aを強く重視」なら 55%・50%・40%、すべて「Bを強く重視」なら 45%・50%・60%（近かった場面は 4・3・2 と 3・4・5）", () => {
     expect(resultsFor("A_STRONG")).toEqual({
-      "seto-kaito": { percent: 45, opposite: 3 },
-      "ishizuchi-sakura": { percent: 50, opposite: 4 },
-      "dogo-kenichi": { percent: 60, opposite: 5 },
+      "seto-kaito": { percent: 55, near: 4 },
+      "ishizuchi-sakura": { percent: 50, near: 3 },
+      "dogo-kenichi": { percent: 40, near: 2 },
     });
     expect(resultsFor("B_STRONG")).toEqual({
-      "seto-kaito": { percent: 55, opposite: 4 },
-      "ishizuchi-sakura": { percent: 50, opposite: 3 },
-      "dogo-kenichi": { percent: 40, opposite: 2 },
+      "seto-kaito": { percent: 45, near: 3 },
+      "ishizuchi-sakura": { percent: 50, near: 4 },
+      "dogo-kenichi": { percent: 60, near: 5 },
     });
   });
 });

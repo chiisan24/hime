@@ -9,7 +9,7 @@ import { AppRoutes as AnalystRoutes } from "./analyst/routes.js";
 import { AppRoutes as VisitorRoutes } from "./visitor/routes.js";
 
 /*
- * 診断の結果を、利用者が選んだときだけこの端末に保存し、あとで結果画面と候補者一覧の「あなたとの相違点」で使う
+ * 診断の結果を、利用者が選んだときだけこの端末に保存し、あとで結果画面と候補者一覧の「あなたとの類似点」で使う
  * （regional-values-map Requirement 9 の基準3〜5、11、12。records/candidate-difference-design.md の7）。
  * 割合の期待値は、すべて「Aを強く重視」のときの手計算の値（data/mock/candidateStances.test.ts）。
  */
@@ -47,9 +47,9 @@ function answerAll(choice: string) {
 
 function percents(): Record<string, string | null> {
   return Object.fromEntries(
-    [...document.querySelectorAll<HTMLElement>("[data-candidate-difference]")].map((block) => [
-      block.dataset["candidateDifference"],
-      block.querySelector("[data-difference-percent]")?.getAttribute("data-difference-percent") ?? null,
+    [...document.querySelectorAll<HTMLElement>("[data-candidate-similarity]")].map((block) => [
+      block.dataset["candidateSimilarity"],
+      block.querySelector("[data-similarity-percent]")?.getAttribute("data-similarity-percent") ?? null,
     ]),
   );
 }
@@ -81,9 +81,9 @@ describe.each([
 
     // あとで開いたとき（このタブのメモリーの回答はない）。候補者一覧は、保存した結果で比べる
     const second = renderWithRouter(<Routes />, { initialEntries: ["/candidates"] });
-    const intro = screen.getByRole("region", { name: "あなたとの相違点（目安）" });
+    const intro = screen.getByRole("region", { name: "あなたとの類似点（目安）" });
     expect(intro).toHaveTextContent(/この端末に\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}に保存した結果（12問中12問に回答）/u);
-    expect(percents()).toEqual({ "seto-kaito": "45", "ishizuchi-sakura": "50", "dogo-kenichi": "60" });
+    expect(percents()).toEqual({ "seto-kaito": "55", "ishizuchi-sakura": "50", "dogo-kenichi": "40" });
     second.unmount();
 
     // 診断の開始画面から、保存した結果を開ける
@@ -118,10 +118,10 @@ describe.each([
     fireEvent.click(screen.getByRole("button", { name: /この端末に保存する/u }));
     second.unmount();
     renderWithRouter(<Routes />, { initialEntries: ["/candidates"] });
-    fireEvent.click(within(screen.getByRole("region", { name: "あなたとの相違点（目安）" })).getByRole("button", { name: /保存した結果を消す/u }));
+    fireEvent.click(within(screen.getByRole("region", { name: "あなたとの類似点（目安）" })).getByRole("button", { name: /保存した結果を消す/u }));
     expect(window.localStorage.length).toBe(0);
-    expect(document.querySelectorAll("[data-candidate-difference]")).toHaveLength(0);
-    expect(screen.getByRole("region", { name: "あなたとの相違点（目安）" })).toHaveTextContent("保存した結果を消しました。");
+    expect(document.querySelectorAll("[data-candidate-similarity]")).toHaveLength(0);
+    expect(screen.getByRole("region", { name: "あなたとの類似点（目安）" })).toHaveTextContent("保存した結果を消しました。");
   });
 
   it("版が違う保存は使わず、診断の前に使えないことと削除操作を出し、消すまで変えない（Requirement 9.5）", () => {
@@ -141,8 +141,8 @@ describe.each([
     first.unmount();
 
     renderWithRouter(<Routes />, { initialEntries: ["/candidates"] });
-    expect(document.querySelectorAll("[data-candidate-difference]")).toHaveLength(0);
-    const intro = screen.getByRole("region", { name: "あなたとの相違点（目安）" });
+    expect(document.querySelectorAll("[data-candidate-similarity]")).toHaveLength(0);
+    const intro = screen.getByRole("region", { name: "あなたとの類似点（目安）" });
     expect(intro).toHaveTextContent("この端末に保存した結果は、質問の版が今と違うため使えません。");
     fireEvent.click(within(intro).getByRole("button", { name: /保存した結果を消す/u }));
     expect(window.localStorage.length).toBe(0);

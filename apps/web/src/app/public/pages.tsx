@@ -354,7 +354,7 @@ function MockCandidatesPage() {
       <ElectionDemoStatus showsMockData={provided} />
 
       {provided ? <NoticeBar>{MOCK_ORDER_NOTICE}</NoticeBar> : <ElectionNoDataPanel />}
-      {/* 診断の回答との相違点（架空の候補者の架空の立場と比べる。立場のデータがない選挙では何も出さない） */}
+      {/* 診断の回答との類似点（架空の候補者の架空の立場と比べる。立場のデータがない選挙では何も出さない） */}
       {provided ? <CandidateDifferenceIntro /> : null}
 
       <section aria-labelledby="mock-candidate-grid-heading">

@@ -2,7 +2,12 @@ import { ArrowLeftRight, ChevronRight, Eraser, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { candidateStancesOf, type CandidateStanceSet } from "../../data/mock/candidateStances.js";
-import { compareWithCandidate, type DifferenceItem, type DifferenceRelation } from "../../features/candidate-difference/difference.js";
+import {
+  compareWithCandidate,
+  isNearRelation,
+  type DifferenceItem,
+  type DifferenceRelation,
+} from "../../features/candidate-difference/difference.js";
 import {
   clearSharedAnswers,
   shareAnswersWithCandidates,
@@ -23,8 +28,9 @@ import { AppLink } from "../navigation.js";
 import { PRIMARY_LINK_CLASS, SECONDARY_LINK_CLASS } from "./pageParts.js";
 
 /*
- * 候補者一覧の「あなたとの相違点」（2026-12-11 に追加。records/candidate-difference-design.md）。
- * - 診断の結果画面で利用者が「候補者との相違点を見る」を選んだときだけ、回答をこのタブのメモリーで候補者の画面に渡す
+ * 候補者一覧の「あなたとの類似点」（2026-12-11 に追加。records/candidate-difference-design.md）。
+ * 最初の版は「相違点」の割合で、同じ日に利用者の指示で類似点に変えた。ファイル名と部品名はそのまま。
+ * - 診断の結果画面で利用者が「候補者との類似点を見る」を選んだときだけ、回答をこのタブのメモリーで候補者の画面に渡す
  *   （features/candidate-difference/sharedAnswers.ts）。送信・URLへの記録はしない。
  *   今の回答がないときは、利用者がこの端末に保存した結果（features/values-v2/savedResult.ts）を使う（2026-12-11）。
  * - 立場のデータがあるのは、架空の選挙の架空の候補者だけ（data/mock/candidateStances.ts）。
@@ -34,7 +40,7 @@ import { PRIMARY_LINK_CLASS, SECONDARY_LINK_CLASS } from "./pageParts.js";
  *   割合のすぐそばに、計算の方法と、割合が候補者の良し悪しを表さないことを書く。
  */
 
-/** いま表示している選挙に、相違点に使える立場のデータがあれば返す。どの候補者にも立場があるときだけ使う */
+/** いま表示している選挙に、類似点に使える立場のデータがあれば返す。どの候補者にも立場があるときだけ使う */
 export function activeCandidateStances(): CandidateStanceSet | null {
   if (getElectionDataSource() !== "MOCK") {
     return null;
@@ -98,9 +104,10 @@ const RELATION_LABELS: Readonly<Record<DifferenceRelation, string>> = {
 
 /** 割合の計算と読み方の説明（候補者の画面の説明の欄に出す） */
 const METHOD_NOTES = [
-  "相違点の割合は、比べられた場面ごとに、あなたと候補者が選んだ5段階の位置の差を足し、最大の差に対する割合にした目安です。0%はすべて同じ段階、100%はすべて反対の端です。",
+  "類似点の割合は、比べられた場面ごとに、あなたと候補者が選んだ5段階の位置の近さ（同じ段階で4、反対の端で0）を足し、最大の値に対する割合にした目安です。100%はすべて同じ段階、0%はすべて反対の端です。",
+  "「考え方が近かった場面」は、同じ段階か、同じ側（A側どうし・B側どうし）を選んだ場面です。",
   "スキップした場面と、候補者の立場の記載がない場面は数えません。",
-  "候補者の並び順は、デモ用データの並びのままです。割合が小さい候補者ほどよい、という意味ではなく、特定の候補者を勧めるものでもありません。",
+  "候補者の並び順は、デモ用データの並びのままです。割合が大きい候補者ほどよい、という意味ではなく、特定の候補者を勧めるものでもありません。",
   "候補者の立場は、このデモのために作った架空の設定です。実際に投票するときは、候補者の公約や選挙公報で確かめてください。",
 ] as const;
 
@@ -124,7 +131,7 @@ export function CandidateDifferenceNextStep({ questionSet, answers }: UiResultEx
     <SectionCard icon={ArrowLeftRight} title="次に、候補者の立場と比べる">
       <div className="flex flex-col gap-2 text-sm leading-6 text-ink">
         <p>
-          あなたの回答と、候補者一覧の各候補者（デモ用の架空の人物）の立場を同じ12の場面で比べて、相違点の割合と、考え方が分かれた場面を表示します。候補者の並び順は変えず、特定の候補者を勧めるものではありません。
+          あなたの回答と、候補者一覧の各候補者（デモ用の架空の人物）の立場を同じ12の場面で比べて、類似点の割合と、考え方が近かった場面を表示します。候補者の並び順は変えず、特定の候補者を勧めるものではありません。
         </p>
         <p className="text-xs leading-5 text-ink-soft">
           このボタンは、回答をこのタブの中で候補者の画面に渡すだけです。送信はせず、この操作では保存もしません。
@@ -132,7 +139,7 @@ export function CandidateDifferenceNextStep({ questionSet, answers }: UiResultEx
       </div>
       {answered === 0 ? (
         <p className="mt-3 text-sm leading-6 text-ink-soft">
-          5段階で答えた場面がないため、相違点は出せません。
+          5段階で答えた場面がないため、類似点は出せません。
         </p>
       ) : (
         <AppLink
@@ -140,7 +147,7 @@ export function CandidateDifferenceNextStep({ questionSet, answers }: UiResultEx
           onClick={() => shareAnswersWithCandidates({ questionSetId: questionSet.setId, answers })}
           to="/candidates"
         >
-          候補者との相違点を見る
+          候補者との類似点を見る
           <ChevronRight aria-hidden="true" className="size-5" />
         </AppLink>
       )}
@@ -181,10 +188,10 @@ export function CandidateDifferenceIntro() {
 
   if (source === null) {
     return (
-      <SectionCard icon={ArrowLeftRight} title="あなたとの相違点（目安）">
-        <div className="flex flex-col gap-2 text-sm leading-6 text-ink" data-candidate-difference-intro="waiting">
+      <SectionCard icon={ArrowLeftRight} title="あなたとの類似点（目安）">
+        <div className="flex flex-col gap-2 text-sm leading-6 text-ink" data-candidate-similarity-intro="waiting">
           <p>
-            地域価値観診断の結果画面で「候補者との相違点を見る」を選ぶか、結果を「この端末に保存する」と、各候補者のカードに、あなたの回答との相違点の割合と、考え方が分かれた場面を表示します。
+            地域価値観診断の結果画面で「候補者との類似点を見る」を選ぶか、結果を「この端末に保存する」と、各候補者のカードに、あなたの回答との類似点の割合と、考え方が近かった場面を表示します。
           </p>
           <p className="text-xs leading-5 text-ink-soft">
             候補者の立場は、このデモのために作った架空の設定です。回答をサーバーやAIに送ることはありません。
@@ -206,10 +213,10 @@ export function CandidateDifferenceIntro() {
   }
 
   return (
-    <SectionCard icon={ArrowLeftRight} title="あなたとの相違点（目安）">
+    <SectionCard icon={ArrowLeftRight} title="あなたとの類似点（目安）">
       <div
         className="flex flex-col gap-3 text-sm leading-6 text-ink"
-        data-candidate-difference-intro={source.kind === "CURRENT" ? "current" : "saved"}
+        data-candidate-similarity-intro={source.kind === "CURRENT" ? "current" : "saved"}
       >
         <p>
           {source.kind === "CURRENT" ? "地域価値観診断のあなたの回答" : `この端末に${formatSavedAt(source.savedAt)}に保存した結果`}（
@@ -239,7 +246,7 @@ export function CandidateDifferenceIntro() {
 
 function DifferenceRow({ item }: Readonly<{ item: DifferenceItem }>) {
   return (
-    <li className="rounded-md border border-line bg-white px-3 py-2" data-difference-relation={item.relation}>
+    <li className="rounded-md border border-line bg-white px-3 py-2" data-comparison-relation={item.relation}>
       <p className="text-xs font-bold text-ink-soft">{item.question.themeLabel}</p>
       <p className="mt-0.5">{item.question.situation}</p>
       <p className="mt-1">
@@ -252,7 +259,7 @@ function DifferenceRow({ item }: Readonly<{ item: DifferenceItem }>) {
   );
 }
 
-/** 候補者カードの中の「あなたとの相違点」。回答が渡されていないときは何も出さない（説明の欄が案内する） */
+/** 候補者カードの中の「あなたとの類似点」。回答が渡されていないときは何も出さない（説明の欄が案内する） */
 export function CandidateDifferenceSummary({
   candidateId,
   candidateName,
@@ -264,29 +271,29 @@ export function CandidateDifferenceSummary({
     return null;
   }
   const result = compareWithCandidate(PUBLIC_QUESTION_SET.questions, source.answers, stances);
-  const opposite = result.items.filter((item) => item.relation === "OPPOSITE");
-  const oppositeThemes = [...new Set(opposite.map((item) => item.question.themeLabel))];
+  const near = result.items.filter((item) => isNearRelation(item.relation));
+  const nearThemes = [...new Set(near.map((item) => item.question.themeLabel))];
 
   return (
     <div
-      aria-label={`${candidateName}とあなたの相違点`}
+      aria-label={`${candidateName}とあなたの類似点`}
       className="mt-5 rounded-[var(--radius-btn)] border border-line bg-surface p-4"
-      data-candidate-difference={candidateId}
+      data-candidate-similarity={candidateId}
       role="group"
     >
-      <p className="text-sm font-bold text-primary-dark">あなたとの相違点（目安）</p>
-      {result.percent === null ? (
+      <p className="text-sm font-bold text-primary-dark">あなたとの類似点（目安）</p>
+      {result.similarityPercent === null ? (
         <p className="mt-1 text-sm leading-6 text-ink-soft">
           比べられる場面がありません（あなたが5段階で答え、候補者の立場もある場面がありません）。
         </p>
       ) : (
         <>
-          <p className="mt-1 text-2xl font-bold text-ink" data-difference-percent={result.percent}>
-            {result.percent}%
+          <p className="mt-1 text-2xl font-bold text-ink" data-similarity-percent={result.similarityPercent}>
+            {result.similarityPercent}%
           </p>
           <p className="text-sm leading-6 text-ink">
-            比べた{result.items.length}場面のうち、考え方が逆だった場面: {opposite.length}
-            {oppositeThemes.length === 0 ? "" : `（${oppositeThemes.join("、")}）`}
+            比べた{result.items.length}場面のうち、考え方が近かった場面: {near.length}
+            {nearThemes.length === 0 ? "" : `（${nearThemes.join("、")}）`}
           </p>
         </>
       )}
@@ -297,7 +304,7 @@ export function CandidateDifferenceSummary({
         </p>
       )}
       {result.items.length === 0 ? null : (
-        <Disclosure className="mt-2" summary="場面ごとの違いを見る" variant="plain">
+        <Disclosure className="mt-2" summary="場面ごとの比較を見る" variant="plain">
           <ol className="grid gap-2" role="list">
             {result.items.map((item) => (
               <DifferenceRow item={item} key={item.question.questionId} />

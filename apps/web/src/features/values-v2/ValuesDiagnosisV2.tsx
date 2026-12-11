@@ -68,7 +68,7 @@ type ValuesDiagnosisV2Props = Readonly<{
    */
   renderQuestionExtra?: ((question: UiDilemmaQuestion) => ReactNode) | undefined;
   /**
-   * 結果画面の最後に出す、次に進む先。公開の画面（app/visitor・app/analyst の routes.tsx）は、候補者との相違点を見る案内
+   * 結果画面の最後に出す、次に進む先。公開の画面（app/visitor・app/analyst の routes.tsx）は、候補者との類似点を見る案内
    * （app/public/candidateDifference.tsx）を渡す。渡さないと、何も足さない。
    */
   renderResultNextStep?: ((context: UiResultExtraContext) => ReactNode) | undefined;

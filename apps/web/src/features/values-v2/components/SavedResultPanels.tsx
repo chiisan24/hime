@@ -74,7 +74,7 @@ export function SaveResultCard({ questionSet, answers }: Readonly<{ questionSet:
     <SectionCard icon={Save} title="結果をこの端末に保存する">
       <div className="flex flex-col gap-2 text-sm leading-6 text-ink">
         <p>
-          保存すると、あとでこの端末で、診断の結果と、候補者一覧の「あなたとの相違点」を見直せます。保存しなければ、再読み込みやタブを閉じると結果は消えます。
+          保存すると、あとでこの端末で、診断の結果と、候補者一覧の「あなたとの類似点」を見直せます。保存しなければ、再読み込みやタブを閉じると結果は消えます。
         </p>
         <p className="text-xs leading-5 text-ink-soft">
           保存先は、このブラウザーだけです。サーバーやAIには送りません。共用の端末では保存しないでください。保存した結果は、いつでも消せます。
@@ -141,7 +141,7 @@ export function SavedResultStartNotice({
     >
       <p className="text-sm leading-6 text-ink">
         {saved.state === "USABLE"
-          ? `この端末に、${formatSavedAt(saved.savedAt)}に保存した結果があります。ここから開けます。候補者一覧の「あなたとの相違点」でも使います。`
+          ? `この端末に、${formatSavedAt(saved.savedAt)}に保存した結果があります。ここから開けます。候補者一覧の「あなたとの類似点」でも使います。`
           : `この端末に保存した結果は、${unusableReasonText(saved.reason)}ため使えません。消してから、もう一度診断してください。`}
       </p>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
