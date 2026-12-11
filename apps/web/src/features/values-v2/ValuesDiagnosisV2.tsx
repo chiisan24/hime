@@ -59,6 +59,13 @@ type ValuesDiagnosisV2Props = Readonly<{
    * 公開の画面は渡さない。渡さないと、何も足さない。
    */
   renderQuestionExtra?: ((question: UiDilemmaQuestion) => ReactNode) | undefined;
+  /**
+   * 結果画面の最後に出す、次に進む先。公開の画面（app/visitor・app/analyst の routes.tsx）は、候補者との相違点を見る案内
+   * （app/public/candidateDifference.tsx）を渡す。渡さないと、何も足さない。
+   */
+  renderResultNextStep?: ((context: UiResultExtraContext) => ReactNode) | undefined;
+  /** 回答を消したとき（最初からやり直す・診断をやめる）に呼ぶ。候補者の画面に渡した回答も、あわせて消すために使う */
+  onAnswersCleared?: (() => void) | undefined;
 }>;
 
 /** 架空データ・下書きの常時表示（v1 と同じ見た目。768px以上は共通ナビの下に固定） */
@@ -95,6 +102,8 @@ export function ValuesDiagnosisV2({
   renderPolicyLink,
   renderResultExtra,
   renderQuestionExtra,
+  renderResultNextStep,
+  onAnswersCleared,
 }: ValuesDiagnosisV2Props) {
   const { answers, answer, skip, reset } = useDilemmaAnswers();
   const [step, setStep] = useState<Step>({ kind: "start" });
@@ -136,6 +145,7 @@ export function ValuesDiagnosisV2({
           }
           onQuit={() => {
             reset();
+            onAnswersCleared?.();
             goTo({ kind: "start" });
           }}
           onReturnToResult={step.editing ? () => goTo({ kind: "result" }) : undefined}
@@ -157,6 +167,7 @@ export function ValuesDiagnosisV2({
         onEdit={(index) => goTo({ kind: "question", index, editing: true })}
         onRestart={() => {
           reset();
+          onAnswersCleared?.();
           goTo({ kind: "question", index: 0, editing: false });
         }}
         questions={questions}
@@ -164,14 +175,24 @@ export function ValuesDiagnosisV2({
         setStatus={status}
       />
     );
+    const nextStep = renderResultNextStep?.({ questionSet, answers });
     const extra = renderResultExtra?.({ questionSet, answers });
-    if (extra !== undefined && extra !== null) {
+    const hasNextStep = nextStep !== undefined && nextStep !== null;
+    const hasExtra = extra !== undefined && extra !== null;
+    if (hasNextStep || hasExtra) {
       screen = (
         <>
           {screen}
-          <div className="mt-4 md:mt-6" data-result-extra="true">
-            {extra}
-          </div>
+          {hasNextStep ? (
+            <div className="mt-4 md:mt-6" data-result-next-step="true">
+              {nextStep}
+            </div>
+          ) : null}
+          {hasExtra ? (
+            <div className="mt-4 md:mt-6" data-result-extra="true">
+              {extra}
+            </div>
+          ) : null}
         </>
       );
     }

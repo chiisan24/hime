@@ -2,6 +2,8 @@ import { Route, Routes } from "react-router-dom";
 
 import { ValuesDiagnosisV2 } from "../../features/values-v2/ValuesDiagnosisV2.js";
 import { AppShell } from "../../shared/ui/AppShell.js";
+import { clearSharedAnswers } from "../../features/candidate-difference/sharedAnswers.js";
+import { renderCandidateDifferenceNextStep } from "../public/candidateDifference.js";
 import { renderPolicyComparisonLink } from "../public/policyComparisonLink.js";
 import {
   CandidateDetailPage,
@@ -42,11 +44,23 @@ export function AppRoutes() {
         {/* 地域価値観診断（v2 を基盤に統合）。/values が正式な入口で、/values/v2 は同じ画面の互換ルート */}
         <Route
           path="values"
-          element={<ValuesDiagnosisV2 renderPolicyLink={renderPolicyComparisonLink} />}
+          element={
+            <ValuesDiagnosisV2
+              onAnswersCleared={clearSharedAnswers}
+              renderPolicyLink={renderPolicyComparisonLink}
+              renderResultNextStep={renderCandidateDifferenceNextStep}
+            />
+          }
         />
         <Route
           path="values/v2"
-          element={<ValuesDiagnosisV2 renderPolicyLink={renderPolicyComparisonLink} />}
+          element={
+            <ValuesDiagnosisV2
+              onAnswersCleared={clearSharedAnswers}
+              renderPolicyLink={renderPolicyComparisonLink}
+              renderResultNextStep={renderCandidateDifferenceNextStep}
+            />
+          }
         />
         <Route path="analyst/readiness" element={<AnalystReadinessPage />} />
         <Route path="analyst/sources" element={<AnalystSourcesPage />} />
