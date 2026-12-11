@@ -46,6 +46,7 @@ export function AppRoutes() {
           path="values"
           element={
             <ValuesDiagnosisV2
+              enableSavedResult
               onAnswersCleared={clearSharedAnswers}
               renderPolicyLink={renderPolicyComparisonLink}
               renderResultNextStep={renderCandidateDifferenceNextStep}
@@ -56,6 +57,7 @@ export function AppRoutes() {
           path="values/v2"
           element={
             <ValuesDiagnosisV2
+              enableSavedResult
               onAnswersCleared={clearSharedAnswers}
               renderPolicyLink={renderPolicyComparisonLink}
               renderResultNextStep={renderCandidateDifferenceNextStep}

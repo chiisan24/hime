@@ -21,6 +21,8 @@ type DilemmaStartPageProps = Readonly<{
   setStatus: UiQuestionSetStatus;
   focusHeading: boolean;
   onStart: () => void;
+  /** 結果をこの端末に保存できるか（ValuesDiagnosisV2 の enableSavedResult）。回答の取り扱いの文をこれで決める */
+  canSave?: boolean | undefined;
 }>;
 
 const LEARN_ITEMS = [
@@ -40,7 +42,7 @@ const NOT_LEARN_ITEMS = [
  * 地域価値観診断（v2）の開始画面。問数・所要時間・扱うテーマは、渡された質問から出す
  * （同じテーマの質問が2問あっても、テーマ名は1回だけ出す。質問にないテーマの名前は出さない）
  */
-export function DilemmaStartPage({ questions, setStatus, focusHeading, onStart }: DilemmaStartPageProps) {
+export function DilemmaStartPage({ questions, setStatus, focusHeading, onStart, canSave = false }: DilemmaStartPageProps) {
   const headingRef = useHeadingFocus<HTMLHeadingElement>("dilemma-start", focusHeading);
   const headingId = useId();
   const total = questions.length;
@@ -83,7 +85,7 @@ export function DilemmaStartPage({ questions, setStatus, focusHeading, onStart }
         </button>
         <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-ink-soft">
           <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          回答は保存・送信しません。
+          {canSave ? "回答は送信しません。保存は、結果画面で選んだときだけです（この端末のみ）。" : "回答は保存・送信しません。"}
         </p>
         <SetouchiScene className="pointer-events-none mt-4 h-16 w-full opacity-70 sm:h-20" />
       </section>
@@ -159,8 +161,17 @@ export function DilemmaStartPage({ questions, setStatus, focusHeading, onStart }
         <SectionCard icon={Lock} title="回答の取り扱い">
           <ul className="grid gap-2 text-sm leading-6" role="list">
             <li>回答は、この画面の中だけで使います。結果画面で「候補者との相違点を見る」を選んだときだけ、候補者一覧の画面でも使います。</li>
-            <li>回答を保存したり、サーバーやAIに送ったりしません。</li>
-            <li>画面を再読み込みしたり、タブを閉じたりすると、回答は消えます。</li>
+            {canSave ? (
+              <>
+                <li>回答をサーバーやAIに送ることはありません。結果画面で「この端末に保存する」を選んだときだけ、このブラウザーに保存します。</li>
+                <li>保存しなければ、画面を再読み込みしたり、タブを閉じたりすると、回答は消えます。保存した結果は、いつでも消せます。</li>
+              </>
+            ) : (
+              <>
+                <li>回答を保存したり、サーバーやAIに送ったりしません。</li>
+                <li>画面を再読み込みしたり、タブを閉じたりすると、回答は消えます。</li>
+              </>
+            )}
           </ul>
         </SectionCard>
       </div>

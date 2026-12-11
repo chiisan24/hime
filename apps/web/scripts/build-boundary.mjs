@@ -201,6 +201,20 @@ const RUNTIME_MODE_IDENTIFIERS = Object.freeze(
   ]),
 );
 
+/**
+ * The one module that may use localStorage: it keeps the diagnosis answers that the user chose to save on this
+ * device (regional-values-map Requirement 9.4, decided 2026-12-11). It never reads or writes the Application Mode,
+ * and every other runtime mode source (sessionStorage, indexedDB, query strings, cookies) stays forbidden in it.
+ */
+const SAVED_RESULT_STORAGE = Object.freeze({
+  modulePath: "src/features/values-v2/savedResult.ts",
+  source: "localStorage",
+});
+
+function isSavedResultStorage(modulePath, source) {
+  return modulePath === SAVED_RESULT_STORAGE.modulePath && source === SAVED_RESULT_STORAGE.source;
+}
+
 /** Package-name tokens that indicate an authentication or authorization dependency. */
 const AUTH_PACKAGE_TOKENS = Object.freeze(
   new Set([
@@ -1407,6 +1421,9 @@ export function evaluateBuildBoundary({
   }
   for (const [modulePath, analysis] of analyses) {
     for (const source of analysis.runtimeModeSources) {
+      if (isSavedResultStorage(modulePath, source)) {
+        continue;
+      }
       violations.push(`${modulePath}: uses runtime mode source ${source}`);
     }
     for (const value of analysis.navigationItemsValues) {

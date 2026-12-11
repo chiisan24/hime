@@ -749,6 +749,31 @@ describe("Visitor/Analyst build boundary checker", () => {
       }),
       expected: ["src/shared/ui/AppShell.tsx: uses runtime mode source localStorage"],
     },
+    // 端末内への保存（Requirement 9.4）で localStorage を使えるのは savedResult.ts だけ。ほかの保存領域は、そこでも使えない
+    {
+      name: "localStorage outside the saved result module",
+      mode: "visitor",
+      mutate: (artifact: BuildArtifact) => ({
+        sources: withSource(
+          artifact,
+          "src/app/public/candidateDifference.tsx",
+          (sourceText) => `${sourceText}\nexport const storedMode = window.localStorage.getItem("mode");\n`,
+        ),
+      }),
+      expected: ["src/app/public/candidateDifference.tsx: uses runtime mode source localStorage"],
+    },
+    {
+      name: "sessionStorage in the saved result module",
+      mode: "visitor",
+      mutate: (artifact: BuildArtifact) => ({
+        sources: withSource(
+          artifact,
+          "src/features/values-v2/savedResult.ts",
+          (sourceText) => `${sourceText}\nexport const storedMode = window.sessionStorage.getItem("mode");\n`,
+        ),
+      }),
+      expected: ["src/features/values-v2/savedResult.ts: uses runtime mode source sessionStorage"],
+    },
     {
       name: "Shared Navigation items toggled from the query string",
       mode: "visitor",

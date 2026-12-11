@@ -1,4 +1,5 @@
-import { ArrowLeftRight, ChevronRight, Eraser } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, Eraser, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { candidateStancesOf, type CandidateStanceSet } from "../../data/mock/candidateStances.js";
 import { compareWithCandidate, type DifferenceItem, type DifferenceRelation } from "../../features/candidate-difference/difference.js";
@@ -13,6 +14,8 @@ import { SECONDARY_BUTTON_CLASS } from "../../features/values/styles.js";
 import { Disclosure } from "../../features/values-v2/components/Disclosure.js";
 import { DILEMMA_SCALE } from "../../features/values-v2/demoDilemmas.js";
 import { PUBLIC_QUESTION_SET } from "../../features/values-v2/questionSets.js";
+import { deleteSavedResult, formatSavedAt, unusableReasonText, useSavedResult } from "../../features/values-v2/savedResult.js";
+import type { DilemmaAnswers } from "../../features/values-v2/uiTypes.js";
 import type { UiResultExtraContext } from "../../features/values-v2/ValuesDiagnosisV2.js";
 import { getElectionDataSource, getMockElectionData } from "../../services/electionData.js";
 import { SectionCard } from "../../shared/ui/SectionCard.js";
@@ -22,7 +25,8 @@ import { PRIMARY_LINK_CLASS, SECONDARY_LINK_CLASS } from "./pageParts.js";
 /*
  * 候補者一覧の「あなたとの相違点」（2026-12-11 に追加。records/candidate-difference-design.md）。
  * - 診断の結果画面で利用者が「候補者との相違点を見る」を選んだときだけ、回答をこのタブのメモリーで候補者の画面に渡す
- *   （features/candidate-difference/sharedAnswers.ts）。保存・送信・URLへの記録はしない。
+ *   （features/candidate-difference/sharedAnswers.ts）。送信・URLへの記録はしない。
+ *   今の回答がないときは、利用者がこの端末に保存した結果（features/values-v2/savedResult.ts）を使う（2026-12-11）。
  * - 立場のデータがあるのは、架空の選挙の架空の候補者だけ（data/mock/candidateStances.ts）。
  *   過去の選挙・ローカル検証用の実データの画面には、何も足さない。
  * - 中立のための決まり: 候補者の並び順を変えない。どの候補者も同じ見た目で、同じ項目を出す。
@@ -47,6 +51,29 @@ export function activeCandidateStances(): CandidateStanceSet | null {
 /** 渡された回答のうち、この立場のデータと同じ質問セットの回答 */
 function usableAnswers(shared: SharedAnswers | null, set: CandidateStanceSet): SharedAnswers | null {
   return shared !== null && shared.questionSetId === set.questionSetId ? shared : null;
+}
+
+type ComparisonSource =
+  | Readonly<{ kind: "CURRENT"; answers: DilemmaAnswers }>
+  | Readonly<{ kind: "SAVED"; answers: DilemmaAnswers; savedAt: string }>;
+
+/**
+ * 比べる回答。結果画面から渡された今の回答があればそれを、なければ、この端末に保存した結果（利用者が保存を選んだもの）を使う。
+ * 保存した結果が今の質問セットで使えないとき（版が違う、読めない）は使わない。
+ */
+function useComparisonSource(set: CandidateStanceSet | null): ComparisonSource | null {
+  const shared = useSharedAnswers();
+  const saved = useSavedResult(PUBLIC_QUESTION_SET);
+  if (set === null) {
+    return null;
+  }
+  const current = usableAnswers(shared, set);
+  if (current !== null) {
+    return { kind: "CURRENT", answers: current.answers };
+  }
+  return saved.state === "USABLE" && PUBLIC_QUESTION_SET.setId === set.questionSetId
+    ? { kind: "SAVED", answers: saved.answers, savedAt: saved.savedAt }
+    : null;
 }
 
 function answeredCount(answers: SharedAnswers["answers"]): number {
@@ -75,8 +102,16 @@ const METHOD_NOTES = [
   "スキップした場面と、候補者の立場の記載がない場面は数えません。",
   "候補者の並び順は、デモ用データの並びのままです。割合が小さい候補者ほどよい、という意味ではなく、特定の候補者を勧めるものでもありません。",
   "候補者の立場は、このデモのために作った架空の設定です。実際に投票するときは、候補者の公約や選挙公報で確かめてください。",
-  "回答はこのタブのメモリーにだけあり、保存も送信もしていません。再読み込みすると消えます。",
 ] as const;
+
+/** 比べている回答の扱い（説明の欄の最後に出す） */
+const SOURCE_NOTES: Readonly<Record<ComparisonSource["kind"], string>> = {
+  CURRENT: "この回答は、このタブのメモリーにあり、送信はしていません。この端末に保存していなければ、再読み込みすると消えます。",
+  SAVED: "保存した結果は、このブラウザーにだけあります。サーバーやAIには送っていません。「保存した結果を消す」で、いつでも消せます。",
+};
+
+const DELETED_TEXT = "保存した結果を消しました。";
+const DELETE_FAILED_TEXT = "保存した結果を消せませんでした。ブラウザーの設定を確かめてください。";
 
 /** 結果画面の最後に出す、候補者の画面へ進む案内 */
 export function CandidateDifferenceNextStep({ questionSet, answers }: UiResultExtraContext) {
@@ -92,7 +127,7 @@ export function CandidateDifferenceNextStep({ questionSet, answers }: UiResultEx
           あなたの回答と、候補者一覧の各候補者（デモ用の架空の人物）の立場を同じ12の場面で比べて、相違点の割合と、考え方が分かれた場面を表示します。候補者の並び順は変えず、特定の候補者を勧めるものではありません。
         </p>
         <p className="text-xs leading-5 text-ink-soft">
-          回答は、このタブの中で候補者の画面に渡すだけで、保存や送信はしません。
+          このボタンは、回答をこのタブの中で候補者の画面に渡すだけです。送信はせず、この操作では保存もしません。
         </p>
       </div>
       {answered === 0 ? (
@@ -123,47 +158,81 @@ export function renderCandidateDifferenceNextStep(context: UiResultExtraContext)
 
 /** 候補者一覧の、カードの前に置く説明の欄 */
 export function CandidateDifferenceIntro() {
-  const shared = useSharedAnswers();
   const set = activeCandidateStances();
+  const source = useComparisonSource(set);
+  const saved = useSavedResult(PUBLIC_QUESTION_SET);
+  const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
   if (set === null) {
     return null;
   }
-  const usable = usableAnswers(shared, set);
+  const removeSaved = () => setDeleteMessage(deleteSavedResult() ? DELETED_TEXT : DELETE_FAILED_TEXT);
+  const status =
+    deleteMessage === null ? null : (
+      <p className="text-sm font-bold leading-6 text-primary-dark" role="status">
+        {deleteMessage}
+      </p>
+    );
+  const removeSavedButton = (
+    <button className={`${SECONDARY_BUTTON_CLASS} w-fit`} onClick={removeSaved} type="button">
+      <Trash2 aria-hidden="true" className="size-4 shrink-0" />
+      保存した結果を消す
+    </button>
+  );
 
-  return (
-    <SectionCard icon={ArrowLeftRight} title="あなたとの相違点（目安）">
-      {usable === null ? (
+  if (source === null) {
+    return (
+      <SectionCard icon={ArrowLeftRight} title="あなたとの相違点（目安）">
         <div className="flex flex-col gap-2 text-sm leading-6 text-ink" data-candidate-difference-intro="waiting">
           <p>
-            地域価値観診断の結果画面で「候補者との相違点を見る」を選ぶと、各候補者のカードに、あなたの回答との相違点の割合と、考え方が分かれた場面を表示します。
+            地域価値観診断の結果画面で「候補者との相違点を見る」を選ぶか、結果を「この端末に保存する」と、各候補者のカードに、あなたの回答との相違点の割合と、考え方が分かれた場面を表示します。
           </p>
           <p className="text-xs leading-5 text-ink-soft">
-            候補者の立場は、このデモのために作った架空の設定です。回答は保存も送信もしません。
+            候補者の立場は、このデモのために作った架空の設定です。回答をサーバーやAIに送ることはありません。
           </p>
+          {saved.state === "UNUSABLE" ? (
+            <div className="flex flex-col gap-2" data-saved-result-status="unusable">
+              <p>この端末に保存した結果は、{unusableReasonText(saved.reason)}ため使えません。</p>
+              {removeSavedButton}
+            </div>
+          ) : null}
+          {status}
           <AppLink className={`${SECONDARY_LINK_CLASS} mt-1 w-fit`} to="/values">
             地域価値観診断へ
             <ChevronRight aria-hidden="true" className="size-4" />
           </AppLink>
         </div>
-      ) : (
-        <div className="flex flex-col gap-3 text-sm leading-6 text-ink" data-candidate-difference-intro="shown">
-          <p>
-            地域価値観診断のあなたの回答（{PUBLIC_QUESTION_SET.questions.length}問中{answeredCount(usable.answers)}問に回答）と、各候補者の立場を、同じ場面で比べています。
-          </p>
-          <ul className="grid gap-1.5" role="list">
-            {METHOD_NOTES.map((note) => (
-              <li className="flex gap-2" key={note}>
-                <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                <span>{note}</span>
-              </li>
-            ))}
-          </ul>
+      </SectionCard>
+    );
+  }
+
+  return (
+    <SectionCard icon={ArrowLeftRight} title="あなたとの相違点（目安）">
+      <div
+        className="flex flex-col gap-3 text-sm leading-6 text-ink"
+        data-candidate-difference-intro={source.kind === "CURRENT" ? "current" : "saved"}
+      >
+        <p>
+          {source.kind === "CURRENT" ? "地域価値観診断のあなたの回答" : `この端末に${formatSavedAt(source.savedAt)}に保存した結果`}（
+          {PUBLIC_QUESTION_SET.questions.length}問中{answeredCount(source.answers)}問に回答）と、各候補者の立場を、同じ場面で比べています。
+        </p>
+        <ul className="grid gap-1.5" role="list">
+          {[...METHOD_NOTES, SOURCE_NOTES[source.kind]].map((note) => (
+            <li className="flex gap-2" key={note}>
+              <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary" />
+              <span>{note}</span>
+            </li>
+          ))}
+        </ul>
+        {source.kind === "CURRENT" ? (
           <button className={`${SECONDARY_BUTTON_CLASS} w-fit`} onClick={clearSharedAnswers} type="button">
             <Eraser aria-hidden="true" className="size-4 shrink-0" />
             回答を消す
           </button>
-        </div>
-      )}
+        ) : (
+          removeSavedButton
+        )}
+        {status}
+      </div>
     </SectionCard>
   );
 }
@@ -188,14 +257,13 @@ export function CandidateDifferenceSummary({
   candidateId,
   candidateName,
 }: Readonly<{ candidateId: string; candidateName: string }>) {
-  const shared = useSharedAnswers();
   const set = activeCandidateStances();
-  const usable = set === null ? null : usableAnswers(shared, set);
+  const source = useComparisonSource(set);
   const stances = set?.stances[candidateId];
-  if (usable === null || stances === undefined) {
+  if (source === null || stances === undefined) {
     return null;
   }
-  const result = compareWithCandidate(PUBLIC_QUESTION_SET.questions, usable.answers, stances);
+  const result = compareWithCandidate(PUBLIC_QUESTION_SET.questions, source.answers, stances);
   const opposite = result.items.filter((item) => item.relation === "OPPOSITE");
   const oppositeThemes = [...new Set(opposite.map((item) => item.question.themeLabel))];
 
